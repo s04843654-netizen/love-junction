@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import "./index.css";
 import { supabase } from "./supabaseClient";
 
 function App() {
-  const [page, setPage] = useState("auth"); // शुरू में सिर्फ़ Login/Signup
-  const [authMode, setAuthMode] = useState("login");
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [user, setUser] = useState(null);
   const [msg, setMsg] = useState("");
   const [okMsg, setOkMsg] = useState("");
@@ -14,10 +16,11 @@ function App() {
   const [dob, setDob] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState("login");
 
   const [cards, setCards] = useState([]);
   const [matchList, setMatchList] = useState([]);
-  const [me, setMe] = useState({ name: "", city: "", bio: "", gender: "", avatar_url: "", age: "" });
+  const [me, setMe] = useState({ name: "", city: "", bio: "", gender: "", avatar_url: "", age: "", dob: "" });
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
 
@@ -30,21 +33,28 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
 
+  // URL से पेज तय होगा
+  const page = location.pathname.replace("/", "") || "auth";
+
+  // लॉगिन स्थिति जाँचें
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
       setUser(u);
-      if (u) setPage("discover");
+      if (u && location.pathname === "/") navigate("/discover");
+      if (!u) navigate("/auth");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session ? session.user : null;
       setUser(u);
-      if (u) setPage("discover");
-      else setPage("auth");
+      if (u && location.pathname === "/") navigate("/discover");
+      if (!u) navigate("/auth");
     });
     return () => listener.subscription.unsubscribe();
+    // eslint-disable-next-line
   }, []);
 
+  // Admin जाँच
   useEffect(() => {
     if (!user) { setIsAdmin(false); return; }
     supabase.rpc("is_admin").then(({ data, error }) => {
@@ -53,6 +63,7 @@ function App() {
     });
   }, [user]);
 
+  // पेज बदलने पर डेटा लोड करें
   useEffect(() => {
     if (!user) return;
     if (page === "discover") loadDiscover();
@@ -62,6 +73,7 @@ function App() {
     // eslint-disable-next-line
   }, [page, user]);
 
+  // Chat मैसेज लोड करें
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
@@ -74,7 +86,10 @@ function App() {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
   }, [chatMsgs]);
 
-  const go = (p) => { setMsg(""); setOkMsg(""); setPage(p); };
+  const go = (p) => {
+    setMsg(""); setOkMsg("");
+    navigate("/" + p);
+  };
 
   const isAdult = (dateStr) => {
     const birth = new Date(dateStr);
@@ -85,6 +100,7 @@ function App() {
     return age >= 18;
   };
 
+  // ---------- Auth ----------
   const handleSignup = async () => {
     if (!name.trim()) return setMsg("Please enter your name.");
     if (!dob) return setMsg("Please enter your date of birth.");
@@ -117,13 +133,14 @@ function App() {
     go("auth");
   };
 
+  // ---------- Profile ----------
   const loadProfile = async () => {
     const { data } = await supabase.from("profiles")
       .select("name, age, city, bio, gender, avatar_url").eq("id", user.id).single();
     if (data) {
       setMe({
         name: data.name || "", age: data.age || "", city: data.city || "",
-        bio: data.bio || "", gender: data.gender || "", avatar_url: data.avatar_url || ""
+        bio: data.bio || "", gender: data.gender || "", avatar_url: data.avatar_url || "", dob: ""
       });
     }
   };
@@ -131,7 +148,7 @@ function App() {
   const saveProfile = async () => {
     setBusy(true); setMsg(""); setOkMsg("");
     const { error } = await supabase.from("profiles")
-      .update({ city: me.city.trim(), bio: me.bio.trim(), gender: me.gender }).eq("id", user.id);
+      .update({ name: me.name.trim(), city: me.city.trim(), bio: me.bio.trim(), gender: me.gender }).eq("id", user.id);
     setBusy(false);
     if (error) return setMsg(error.message);
     setOkMsg("Profile saved! 💜");
@@ -155,6 +172,7 @@ function App() {
     setOkMsg("Photo uploaded! 📸");
   };
 
+  // ---------- Safety ----------
   const reportUser = async (p) => {
     const reason = window.prompt("Why are you reporting " + (p.name || "this person") + "?");
     if (reason === null) return;
@@ -177,6 +195,7 @@ function App() {
     return (data || []).map((r) => r.blocked);
   };
 
+  // ---------- Discover ----------
   const loadDiscover = async () => {
     setBusy(true); setMsg("");
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -200,6 +219,7 @@ function App() {
     setCards((c) => c.filter((x) => x.id !== p.id));
   };
 
+  // ---------- Matches ----------
   const loadMatches = async () => {
     setBusy(true);
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -213,6 +233,7 @@ function App() {
     setMatchList(data || []);
   };
 
+  // ---------- Chat ----------
   const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); go("chat"); };
 
   const loadChat = async (otherId) => {
@@ -231,6 +252,7 @@ function App() {
     loadChat(chatWith.id);
   };
 
+  // ---------- Admin ----------
   const loadAdmin = async () => {
     setBusy(true); setMsg(""); setOkMsg("");
     const { data: adminData, error: adminError } = await supabase.rpc("is_admin");
@@ -333,7 +355,7 @@ function App() {
         </main>
       )}
 
-      {/* MATCHES (Messages) */}
+      {/* MATCHES / MESSAGES */}
       {page === "matches" && (
         <main className="hero">
           <h1>💬 Messages</h1>
@@ -384,7 +406,7 @@ function App() {
         </main>
       )}
 
-      {/* INSTAGRAM-STYLE PROFILE */}
+      {/* PROFILE (Instagram style) */}
       {page === "profile" && (
         <main className="hero">
           <h1>@{me.name || (user.user_metadata && user.user_metadata.name) || "user"}</h1>
@@ -410,6 +432,8 @@ function App() {
                   onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
               </label>
               {message}{okMessage}
+              <input type="text" placeholder="Your Name" value={me.name}
+                onChange={(e) => setMe({ ...me, name: e.target.value })} />
               <input type="text" placeholder="Your City" value={me.city}
                 onChange={(e) => setMe({ ...me, city: e.target.value })} />
               <select value={me.gender} onChange={(e) => setMe({ ...me, gender: e.target.value })}
