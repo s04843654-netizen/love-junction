@@ -1057,13 +1057,14 @@ function App() {
             <h1>💞 Search</h1>
             {message}{okMessage}
 
-            <input
-              type="text"
-              placeholder="Search by name..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ padding: 12, borderRadius: 12, width: "100%", maxWidth: 400, margin: "10px auto", display: "block" }}
-            />
+            <div className="form" style={{ marginBottom: 10 }}>
+              <input
+                type="text"
+                placeholder="Search by name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
 
             <div className="form">
               {busy && <p>Loading...</p>}
