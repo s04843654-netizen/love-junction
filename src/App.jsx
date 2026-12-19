@@ -33,7 +33,6 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
 
-  // Home Feed के लिए state
   const [feedPosts, setFeedPosts] = useState([]);
   const [postCaption, setPostCaption] = useState("");
   const [postImage, setPostImage] = useState(null);
@@ -42,9 +41,15 @@ function App() {
   const [followers, setFollowers] = useState([]);
   const [myPosts, setMyPosts] = useState([]);
 
+  // नए state: likes और comments
+  const [postLikes, setPostLikes] = useState({}); // { post_id: count }
+  const [likedByMe, setLikedByMe] = useState([]); // post_ids जिन्हें मैंने लाइक किया
+  const [openComments, setOpenComments] = useState(null); // किस पोस्ट के कमेंट खुले हैं
+  const [commentsMap, setCommentsMap] = useState({}); // { post_id: [comments] }
+  const [commentText, setCommentText] = useState("");
+
   const page = location.pathname.replace("/", "") || "auth";
 
-  // लॉगिन जाँच
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
@@ -62,7 +67,6 @@ function App() {
     // eslint-disable-next-line
   }, []);
 
-  // Admin जाँच
   useEffect(() => {
     if (!user) { setIsAdmin(false); return; }
     supabase.rpc("is_admin").then(({ data, error }) => {
@@ -71,7 +75,6 @@ function App() {
     });
   }, [user]);
 
-  // पेज बदलने पर डेटा लोड
   useEffect(() => {
     if (!user) return;
     if (page === "discover") loadDiscover();
@@ -82,7 +85,6 @@ function App() {
     // eslint-disable-next-line
   }, [page, user]);
 
-  // Chat लोड
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
@@ -185,6 +187,7 @@ function App() {
       .select("id, user_id, caption, image_url, created_at")
       .order("created_at", { ascending: false }).limit(50);
     if (error) { setBusy(false); return setMsg(error.message); }
+
     const ids = [...new Set((data || []).map((p) => p.user_id))];
     let profilesMap = {};
     if (ids.length > 0) {
@@ -192,7 +195,22 @@ function App() {
         .select("id, name, avatar_url").in("id", ids);
       (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
     }
-    setFeedPosts((data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} })));
+    const feed = (data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} }));
+    setFeedPosts(feed);
+
+    // likes डेटा
+    if (feed.length > 0) {
+      const postIds = feed.map((p) => p.id);
+      const { data: likes } = await supabase.from("post_likes").select("post_id, user_id").in("post_id", postIds);
+      const counts = {};
+      const mine = [];
+      (likes || []).forEach((l) => {
+        counts[l.post_id] = (counts[l.post_id] || 0) + 1;
+        if (l.user_id === user.id) mine.push(l.post_id);
+      });
+      setPostLikes(counts);
+      setLikedByMe(mine);
+    }
     setBusy(false);
   };
 
@@ -217,6 +235,43 @@ function App() {
     loadFeed();
   };
 
+  // ---------- Post Like / Unlike ----------
+  const toggleLike = async (postId) => {
+    const already = likedByMe.includes(postId);
+    if (already) {
+      await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+    } else {
+      await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
+    }
+    loadFeed();
+  };
+
+  // ---------- Comments ----------
+  const openCommentsFor = async (postId) => {
+    if (openComments === postId) return setOpenComments(null);
+    setOpenComments(postId);
+    const { data } = await supabase.from("comments")
+      .select("id, user_id, body, created_at")
+      .eq("post_id", postId).order("created_at", { ascending: true }).limit(50);
+    const ids = [...new Set((data || []).map((c) => c.user_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    const withProfiles = (data || []).map((c) => ({ ...c, profile: profilesMap[c.user_id] || {} }));
+    setCommentsMap((m) => ({ ...m, [postId]: withProfiles }));
+  };
+
+  const addComment = async (postId) => {
+    if (!commentText.trim()) return;
+    const body = commentText.trim();
+    setCommentText("");
+    const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: user.id, body });
+    if (error) return setMsg(error.message);
+    openCommentsFor(postId);
+  };
+
   // ---------- My Posts ----------
   const loadMyPosts = async () => {
     const { data } = await supabase.from("posts")
@@ -231,6 +286,17 @@ function App() {
     const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
     setFollowing((f1 || []).map((r) => r.following));
     setFollowers((f2 || []).map((r) => r.follower));
+  };
+
+  const followUser = async (otherId) => {
+    const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
+    if (error && error.code !== "23505") return setMsg(error.message);
+    loadFollowing();
+  };
+  const unfollowUser = async (otherId) => {
+    const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
+    if (error) return setMsg(error.message);
+    loadFollowing();
   };
 
   // ---------- Safety ----------
@@ -414,22 +480,46 @@ function App() {
           {busy && <p>Loading feed...</p>}
           {!busy && feedPosts.length === 0 && <p>No posts yet. Be the first to share! 💜</p>}
 
-          {feedPosts.map((p) => (
-            <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <Avatar url={p.profile?.avatar_url} size={42} />
-                <b>{p.profile?.name || "Member"}</b>
+          {feedPosts.map((p) => {
+            const liked = likedByMe.includes(p.id);
+            const count = postLikes[p.id] || 0;
+            return (
+              <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                  <Avatar url={p.profile?.avatar_url} size={42} />
+                  <b>{p.profile?.name || "Member"}</b>
+                </div>
+                {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
+                {p.image_url && (
+                  <img src={p.image_url} alt="post"
+                    style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                )}
+                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                  <button onClick={() => toggleLike(p.id)}>
+                    {liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}
+                  </button>
+                  <button onClick={() => openCommentsFor(p.id)}>💬 Comment</button>
+                </div>
+                {openComments === p.id && (
+                  <div style={{ marginTop: 8, textAlign: "left" }}>
+                    {(commentsMap[p.id] || []).map((c) => (
+                      <div key={c.id} style={{ padding: "4px 0" }}>
+                        <b>{c.profile?.name || "User"}:</b> {c.body}
+                      </div>
+                    ))}
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <input type="text" placeholder="Write a comment..."
+                        value={commentText} onChange={(e) => setCommentText(e.target.value)} />
+                      <button className="start" onClick={() => addComment(p.id)}>Send</button>
+                    </div>
+                  </div>
+                )}
+                <small style={{ color: "#888" }}>
+                  {new Date(p.created_at).toLocaleString()}
+                </small>
               </div>
-              {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
-              {p.image_url && (
-                <img src={p.image_url} alt="post"
-                  style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
-              )}
-              <small style={{ color: "#888" }}>
-                {new Date(p.created_at).toLocaleString()}
-              </small>
-            </div>
-          ))}
+            );
+          })}
         </main>
       )}
 
@@ -447,9 +537,12 @@ function App() {
                 <h3>{cards[0].name || "New member"}{cards[0].age ? ", " + cards[0].age : ""}</h3>
                 <p>📍 {cards[0].city || "City not added"}</p>
                 <p>{cards[0].bio || "No bio yet."}</p>
-                <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
-                <button onClick={() => likeCard(cards[0])}>💜 Like</button>
-                <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
+                <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
+                  <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
+                  <button onClick={() => likeCard(cards[0])}>💜 Like</button>
+                  <button onClick={() => followUser(cards[0].id)}>+ Follow</button>
+                  <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
+                </div>
               </div>
             )}
           </div>
