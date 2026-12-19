@@ -29,7 +29,7 @@ function App() {
 
   const [cards, setCards] = useState([]);
   const [matchList, setMatchList] = useState([]);
-  const [me, setMe] = useState({ name: "", city: "", bio: "", gender: "", avatar_url: "", age: "", dob: "" });
+  const [me, setMe] = useState({ name: "", city: "", bio: "", gender: "", avatar_url: "", age: "", dob: "", is_banned: false });
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [profileTab, setProfileTab] = useState("grid");
@@ -53,6 +53,9 @@ function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
+  const [adminStats, setAdminStats] = useState({ users: 0, posts: 0, reels: 0, reports: 0, banned: 0 });
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [reportedPosts, setReportedPosts] = useState([]);
 
   const [feedPosts, setFeedPosts] = useState([]);
   const [postCaption, setPostCaption] = useState("");
@@ -188,9 +191,17 @@ function App() {
   const handleLogin = async () => {
     if (!email.trim() || !password) return setMsg("Please enter email and password.");
     setBusy(true); setMsg("");
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) return setMsg(error.message);
+
+    const { data: prof } = await supabase.from("profiles")
+      .select("is_banned").eq("id", data.user.id).single();
+    if (prof && prof.is_banned) {
+      await supabase.auth.signOut();
+      return setMsg("Your account has been suspended. Contact support.");
+    }
+
     setPassword(""); go("home");
   };
 
@@ -203,10 +214,11 @@ function App() {
   // ---------- Profile ----------
   const loadProfile = async () => {
     const { data } = await supabase.from("profiles")
-      .select("name, age, city, bio, gender, avatar_url").eq("id", user.id).single();
+      .select("name, age, city, bio, gender, avatar_url, is_banned").eq("id", user.id).single();
     if (data) setMe({
       name: data.name || "", age: data.age || "", city: data.city || "",
-      bio: data.bio || "", gender: data.gender || "", avatar_url: data.avatar_url || "", dob: ""
+      bio: data.bio || "", gender: data.gender || "", avatar_url: data.avatar_url || "", dob: "",
+      is_banned: data.is_banned || false
     });
   };
 
@@ -236,7 +248,7 @@ function App() {
     setOkMsg("Photo uploaded! 📸");
   };
 
-  // ---------- Hashtag Helpers ----------
+  // ---------- Hashtags ----------
   const extractHashtags = (text) => {
     const tags = text.match(/#[a-zA-Z0-9_]+/g) || [];
     return [...new Set(tags.map((t) => t.slice(1).toLowerCase()))];
@@ -245,7 +257,6 @@ function App() {
   const savePostHashtags = async (postId, caption) => {
     const tags = extractHashtags(caption);
     for (const tag of tags) {
-      // Insert hashtag if not exists
       let { data: existing } = await supabase.from("hashtags").select("id").eq("tag", tag).single();
       let hashtagId;
       if (existing) hashtagId = existing.id;
@@ -260,7 +271,6 @@ function App() {
   };
 
   const loadTrending = async () => {
-    // count post_hashtags grouped by hashtag
     const { data } = await supabase.from("post_hashtags").select("hashtag_id");
     if (!data) return;
     const counts = {};
@@ -575,25 +585,71 @@ function App() {
     setUnreadCount(unread.length);
   };
 
+  // ---------- Admin ----------
+  const logAdminAction = async (action, targetType, targetId, details) => {
+    await supabase.from("admin_audit_logs").insert({
+      admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details
+    });
+  };
+
   const loadAdmin = async () => {
     setBusy(true); setMsg(""); setOkMsg("");
     const { data: adminData, error: adminError } = await supabase.rpc("is_admin");
     if (adminError || !adminData) { setBusy(false); setIsAdmin(false); return; }
     setIsAdmin(true);
+
     const { data: reps } = await supabase.from("reports").select("*").order("created_at", { ascending: false }).limit(100);
     const { data: users } = await supabase.from("profiles").select("*").limit(200);
-    setAdminReports(reps || []); setAdminUsers(users || []); setBusy(false);
+    const { data: logs } = await supabase.from("admin_audit_logs").select("*").order("created_at", { ascending: false }).limit(50);
+
+    setAdminReports(reps || []);
+    setAdminUsers(users || []);
+    setAuditLogs(logs || []);
+
+    const reportedIds = [...new Set((reps || []).map((r) => r.post_id).filter(Boolean))];
+    if (reportedIds.length > 0) {
+      const { data: rposts } = await supabase.from("posts")
+        .select("id, caption, image_url, user_id, created_at").in("id", reportedIds);
+      setReportedPosts(rposts || []);
+    } else setReportedPosts([]);
+
+    const { count: usersCount } = await supabase.from("profiles").select("*", { count: "exact", head: true });
+    const { count: postsCount } = await supabase.from("posts").select("*", { count: "exact", head: true });
+    const { count: reelsCount } = await supabase.from("reels").select("*", { count: "exact", head: true });
+    const { count: reportsCount } = await supabase.from("reports").select("*", { count: "exact", head: true });
+    const { count: bannedCount } = await supabase.from("profiles").select("*", { count: "exact", head: true }).eq("is_banned", true);
+
+    setAdminStats({
+      users: usersCount || 0,
+      posts: postsCount || 0,
+      reels: reelsCount || 0,
+      reports: reportsCount || 0,
+      banned: bannedCount || 0
+    });
+    setBusy(false);
   };
 
   const banUser = async (p) => {
-    const { error } = await supabase.from("profiles").update({ bio: "BANNED" }).eq("id", p.id);
+    if (!window.confirm("Ban " + (p.name || "this user") + "?")) return;
+    const { error } = await supabase.from("profiles").update({ is_banned: true }).eq("id", p.id);
     if (error) return setMsg(error.message);
-    setOkMsg("User banned."); loadAdmin();
+    await logAdminAction("ban_user", "user", p.id, "Banned " + (p.name || p.id));
+    setOkMsg("User banned. 🚫"); loadAdmin();
   };
+
   const unbanUser = async (p) => {
-    const { error } = await supabase.from("profiles").update({ bio: "" }).eq("id", p.id);
+    const { error } = await supabase.from("profiles").update({ is_banned: false }).eq("id", p.id);
     if (error) return setMsg(error.message);
-    setOkMsg("User unbanned."); loadAdmin();
+    await logAdminAction("unban_user", "user", p.id, "Unbanned " + (p.name || p.id));
+    setOkMsg("User unbanned. ✅"); loadAdmin();
+  };
+
+  const deleteReportedPost = async (postId) => {
+    if (!window.confirm("Delete this reported post?")) return;
+    const { error } = await supabase.from("posts").delete().eq("id", postId);
+    if (error) return setMsg(error.message);
+    await logAdminAction("delete_post", "post", postId, "Deleted reported post #" + postId);
+    setOkMsg("Post deleted."); loadAdmin();
   };
 
   const loadOtherProfile = async (uid) => {
@@ -1160,7 +1216,6 @@ function App() {
               />
             </div>
 
-            {/* Trending hashtags */}
             {trendingTags.length > 0 && (
               <div style={{ maxWidth: 500, margin: "0 auto 12px", textAlign: "left" }}>
                 <h4>🔥 Trending</h4>
@@ -1175,7 +1230,6 @@ function App() {
               </div>
             )}
 
-            {/* Hashtag post results */}
             {hashtagPosts.length > 0 && (
               <div className="form">
                 <h3>Posts for {searchQuery}</h3>
@@ -1519,9 +1573,26 @@ function App() {
         {/* ADMIN */}
         {page === "admin" && isAdmin && (
           <main className="hero">
-            <h1>🛡️ Admin Panel</h1>
+            <h1>🛡️ Admin Dashboard</h1>
             {message}{okMessage}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center", margin: "12px 0" }}>
+              {[
+                { label: "👥 Users", value: adminStats.users },
+                { label: "📸 Posts", value: adminStats.posts },
+                { label: "🎬 Reels", value: adminStats.reels },
+                { label: "🚩 Reports", value: adminStats.reports },
+                { label: "🚫 Banned", value: adminStats.banned },
+              ].map((s) => (
+                <div key={s.label} style={{ background: "#fff", borderRadius: 12, padding: "12px 18px", minWidth: 110, boxShadow: "0 2px 8px rgba(0,0,0,0.08)" }}>
+                  <div style={{ fontSize: 12, color: "#888" }}>{s.label}</div>
+                  <div style={{ fontSize: 24, fontWeight: 700 }}>{s.value}</div>
+                </div>
+              ))}
+            </div>
+
             {busy && <p>Loading...</p>}
+
             {!busy && (
               <div className="form">
                 <h2>🚩 Reports</h2>
@@ -1530,18 +1601,45 @@ function App() {
                   <div key={r.id} className="post">
                     <p><b>Reporter:</b> {r.reporter}</p>
                     <p><b>Reported:</b> {r.reported}</p>
+                    {r.post_id && <p><b>Post ID:</b> {r.post_id}</p>}
                     <p><b>Reason:</b> {r.reason || "(none)"}</p>
                   </div>
                 ))}
+
+                <h2>📸 Reported Posts</h2>
+                {reportedPosts.length === 0 && <p>No reported posts.</p>}
+                {reportedPosts.map((p) => (
+                  <div key={p.id} className="post" style={{ position: "relative" }}>
+                    {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
+                    {p.image_url && <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12 }} />}
+                    <button onClick={() => deleteReportedPost(p.id)}
+                      style={{ background: "#d6336c", color: "#fff", border: "none", padding: "8px 14px", borderRadius: 8, cursor: "pointer", marginTop: 8 }}>
+                      🗑️ Delete Post
+                    </button>
+                  </div>
+                ))}
+
                 <h2>👥 Users</h2>
                 {adminUsers.map((u) => (
                   <div key={u.id} className="post">
                     <div style={{ textAlign: "center" }}><Avatar url={u.avatar_url} size={70} /></div>
-                    <p><b>{u.name || "No name"}</b>{u.age ? ", " + u.age : ""}</p>
+                    <p><b>{u.name || "No name"}</b>{u.age ? ", " + u.age : ""} {u.is_banned && <span style={{ color: "red" }}>🚫 BANNED</span>}</p>
                     <p>📍 {u.city || "City not added"}</p>
                     <p>{u.bio || "No bio"}</p>
-                    <button onClick={() => banUser(u)}>🚫 Ban</button>
-                    <button onClick={() => unbanUser(u)}>✅ Unban</button>
+                    {!u.is_banned ? (
+                      <button onClick={() => banUser(u)}>🚫 Ban</button>
+                    ) : (
+                      <button onClick={() => unbanUser(u)}>✅ Unban</button>
+                    )}
+                  </div>
+                ))}
+
+                <h2>📜 Audit Log</h2>
+                {auditLogs.length === 0 && <p>No actions yet.</p>}
+                {auditLogs.map((l) => (
+                  <div key={l.id} className="post">
+                    <p><b>{l.action}</b> — {l.details}</p>
+                    <small style={{ color: "#888" }}>{new Date(l.created_at).toLocaleString()}</small>
                   </div>
                 ))}
               </div>
