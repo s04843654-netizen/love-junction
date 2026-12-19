@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useLocation, useParams } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag
 } from "lucide-react";
@@ -9,7 +9,10 @@ import { supabase } from "./supabaseClient";
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const params = useParams();
+
+  // URL से user id निकालें (useParams पर निर्भर नहीं)
+  const match = location.pathname.match(/^\/user\/(.+)$/);
+  const urlUserId = match ? match[1] : null;
 
   const [user, setUser] = useState(null);
   const [msg, setMsg] = useState("");
@@ -28,6 +31,7 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [profileTab, setProfileTab] = useState("grid");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [chatWith, setChatWith] = useState(null);
   const [chatMsgs, setChatMsgs] = useState([]);
@@ -118,9 +122,9 @@ function App() {
     if (page === "home" || page === "likes") { loadFeed(); if (page === "home") loadStories(); }
     if (page === "notifications") loadNotifs();
     if (page === "reels") loadReels();
-    if (page === "userprofile" && params.id) loadOtherProfile(params.id);
+    if (page === "userprofile" && urlUserId) loadOtherProfile(urlUserId);
     // eslint-disable-next-line
-  }, [page, user, params.id]);
+  }, [page, user, urlUserId]);
 
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
@@ -1047,28 +1051,41 @@ function App() {
           </div>
         )}
 
-        {/* DISCOVER */}
+        {/* DISCOVER / SEARCH */}
         {page === "discover" && (
           <main className="hero">
-            <h1>💞 Discover</h1>
+            <h1>💞 Search</h1>
             {message}{okMessage}
+
+            <input
+              type="text"
+              placeholder="Search by name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ padding: 12, borderRadius: 12, width: "100%", maxWidth: 400, margin: "10px auto", display: "block" }}
+            />
+
             <div className="form">
               {busy && <p>Loading...</p>}
-              {!busy && cards.length === 0 && <p>No more profiles right now. Come back later! 🌸</p>}
-              {cards.length > 0 && (
-                <div className="post">
-                  <div style={{ textAlign: "center" }}><Avatar url={cards[0].avatar_url} size={140} /></div>
-                  <h3>{cards[0].name || "New member"}{cards[0].age ? ", " + cards[0].age : ""}</h3>
-                  <p>📍 {cards[0].city || "City not added"}</p>
-                  <p>{cards[0].bio || "No bio yet."}</p>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
-                    <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
-                    <button onClick={() => likeCard(cards[0])}>💜 Like</button>
-                    <button onClick={() => followUser(cards[0].id)}>+ Follow</button>
-                    <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
-                  </div>
-                </div>
+              {!busy && cards.filter((c) => !searchQuery || (c.name || "").toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
+                <p>No profiles found. 🌸</p>
               )}
+              {cards
+                .filter((c) => !searchQuery || (c.name || "").toLowerCase().includes(searchQuery.toLowerCase()))
+                .map((c) => (
+                  <div key={c.id} className="post" style={{ cursor: "pointer" }} onClick={() => openUserProfile(c)}>
+                    <div style={{ textAlign: "center" }}><Avatar url={c.avatar_url} size={120} /></div>
+                    <h3>{c.name || "New member"}{c.age ? ", " + c.age : ""}</h3>
+                    <p>📍 {c.city || "City not added"}</p>
+                    <p>{c.bio || "No bio yet."}</p>
+                    <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
+                      <button onClick={(e) => { e.stopPropagation(); passCard(c); }}>✖️ Pass</button>
+                      <button onClick={(e) => { e.stopPropagation(); likeCard(c); }}>💜 Like</button>
+                      <button onClick={(e) => { e.stopPropagation(); followUser(c.id); }}>+ Follow</button>
+                      <button onClick={(e) => { e.stopPropagation(); reportUser(c); }}>🚩 Report</button>
+                    </div>
+                  </div>
+                ))}
             </div>
           </main>
         )}
