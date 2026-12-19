@@ -10,9 +10,11 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // URL से user id निकालें
   const match = location.pathname.match(/^\/user\/(.+)$/);
   const urlUserId = match ? match[1] : null;
+
+  const postMatch = location.pathname.match(/^\/post\/(.+)$/);
+  const urlPostId = postMatch ? postMatch[1] : null;
 
   const [user, setUser] = useState(null);
   const [msg, setMsg] = useState("");
@@ -32,7 +34,6 @@ function App() {
   const [editProfile, setEditProfile] = useState(false);
   const [profileTab, setProfileTab] = useState("grid");
 
-  // Search
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
 
@@ -70,6 +71,7 @@ function App() {
   const [viewProfilePosts, setViewProfilePosts] = useState([]);
   const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
   const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
+  const [viewPost, setViewPost] = useState(null);
 
   const [stories, setStories] = useState([]);
   const [viewingStory, setViewingStory] = useState(null);
@@ -89,6 +91,7 @@ function App() {
   const [openMenu, setOpenMenu] = useState(null);
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
+    : location.pathname.startsWith("/post/") ? "postview"
     : (location.pathname.replace("/", "") || "auth");
 
   useEffect(() => {
@@ -126,8 +129,9 @@ function App() {
     if (page === "notifications") loadNotifs();
     if (page === "reels") loadReels();
     if (page === "userprofile" && urlUserId) loadOtherProfile(urlUserId);
+    if (page === "postview" && urlPostId) loadPostView(urlPostId);
     // eslint-disable-next-line
-  }, [page, user, urlUserId]);
+  }, [page, user, urlUserId, urlPostId]);
 
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
@@ -150,7 +154,7 @@ function App() {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
   }, [chatMsgs]);
 
-  const go = (p) => { setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); navigate("/" + p); };
+  const go = (p) => { setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null); navigate("/" + p); };
 
   const isAdult = (dateStr) => {
     const birth = new Date(dateStr);
@@ -554,6 +558,21 @@ function App() {
 
   const openUserProfile = (p) => { if (p && p.id) navigate("/user/" + p.id); };
 
+  const loadPostView = async (pid) => {
+    setBusy(true); setMsg("");
+    const { data: p, error } = await supabase.from("posts")
+      .select("id, user_id, caption, image_url, created_at").eq("id", pid).single();
+    if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
+    const { data: prof } = await supabase.from("profiles")
+      .select("id, name, avatar_url").eq("id", p.user_id).single();
+    setViewPost({ ...p, profile: prof || {} });
+    const { data: likes } = await supabase.from("post_likes").select("user_id").eq("post_id", pid);
+    setPostLikes((old) => ({ ...old, [pid]: (likes || []).length }));
+    setBusy(false);
+  };
+
+  const openPostView = (postId) => navigate("/post/" + postId);
+
   // ---------- Stories / Reels ----------
   const loadStories = async () => {
     const { data, error } = await supabase.from("stories")
@@ -895,7 +914,8 @@ function App() {
                   </div>
                   {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
                   {p.image_url && (
-                    <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                    <img src={p.image_url} alt="post" onClick={() => openPostView(p.id)}
+                      style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />
                   )}
                   <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                     <button onClick={() => toggleLike(p.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
@@ -1278,13 +1298,14 @@ function App() {
                 ) : (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                     {myPosts.map((p) => (
-                      <div key={p.id} style={{ position: "relative", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 100 }}>
+                      <div key={p.id} onClick={() => openPostView(p.id)}
+                        style={{ cursor: "pointer", position: "relative", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 100 }}>
                         {p.image_url ? (
                           <img src={p.image_url} alt="post" style={{ width: "100%", height: 120, objectFit: "cover" }} />
                         ) : (
                           <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
                         )}
-                        <button onClick={() => deletePost(p.id)}
+                        <button onClick={(e) => { e.stopPropagation(); deletePost(p.id); }}
                           style={{ position: "absolute", top: 4, right: 4, background: "rgba(255,255,255,0.8)", border: "none", borderRadius: "50%", cursor: "pointer" }}
                           title="Delete post"><Trash2 size={16} color="#d6336c" /></button>
                       </div>
@@ -1336,7 +1357,7 @@ function App() {
           </main>
         )}
 
-        {/* USER PROFILE PAGE (separate URL /user/:id) */}
+        {/* USER PROFILE PAGE */}
         {page === "userprofile" && (
           <main className="hero">
             <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
@@ -1356,16 +1377,20 @@ function App() {
                 </div>
                 <p>{viewProfile.bio || "No bio yet."}</p>
                 {viewProfile.id !== user.id && (
-                  !following.includes(viewProfile.id) ? (
-                    <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
-                  ) : (
-                    <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
-                  )
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                    {!following.includes(viewProfile.id) ? (
+                      <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
+                    ) : (
+                      <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
+                    )}
+                    <button className="start" onClick={() => { setChatWith(viewProfile); setChatMsgs([]); setChatText(""); navigate("/chat"); }}>💬 Chat</button>
+                  </div>
                 )}
                 <h3 style={{ marginTop: 20 }}>Posts</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                   {viewProfilePosts.map((p) => (
-                    <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                    <div key={p.id} onClick={() => openPostView(p.id)}
+                      style={{ cursor: "pointer", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
                       {p.image_url ? (
                         <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
                       ) : (
@@ -1375,6 +1400,31 @@ function App() {
                   ))}
                 </div>
               </>
+            )}
+          </main>
+        )}
+
+        {/* POST VIEW PAGE */}
+        {page === "postview" && (
+          <main className="hero">
+            <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
+            {busy && <p>Loading post...</p>}
+            {message}
+            {viewPost && (
+              <div className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                  <Avatar url={viewPost.profile?.avatar_url} size={42} />
+                  <b>{viewPost.profile?.name || "Member"}</b>
+                </div>
+                {viewPost.caption && <p style={{ textAlign: "left" }}>{viewPost.caption}</p>}
+                {viewPost.image_url && (
+                  <img src={viewPost.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                )}
+                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                  <span>❤️ {postLikes[viewPost.id] || 0}</span>
+                </div>
+                <small style={{ color: "#888" }}>{new Date(viewPost.created_at).toLocaleString()}</small>
+              </div>
             )}
           </main>
         )}
