@@ -34,7 +34,6 @@ function App() {
   const [chatText, setChatText] = useState("");
   const endRef = useRef(null);
 
-  // Chat image + typing + unread
   const [chatImage, setChatImage] = useState(null);
   const [chatUploading, setChatUploading] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -80,6 +79,12 @@ function App() {
   const [reelCommentsMap, setReelCommentsMap] = useState({});
   const [reelCommentText, setReelCommentText] = useState("");
 
+  // Search
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState(null);
+  const [trending, setTrending] = useState([]);
+
+  // Three-dot menu
   const [openMenu, setOpenMenu] = useState(null);
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
@@ -112,7 +117,7 @@ function App() {
 
   useEffect(() => {
     if (!user) return;
-    if (page === "discover") loadDiscover();
+    if (page === "discover") { loadTrending(); }
     if (page === "matches") loadMatches();
     if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadFollowing(); }
     if (page === "admin") loadAdmin();
@@ -262,11 +267,31 @@ function App() {
       const { data: pub } = supabase.storage.from("posts").getPublicUrl(path);
       imageUrl = pub.publicUrl;
     }
-    const { error } = await supabase.from("posts").insert({
-      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl
-    });
+    const caption = postCaption.trim();
+    const { data: postRow, error } = await supabase.from("posts").insert({
+      user_id: user.id, caption, image_url: imageUrl
+    }).select().single();
     setUploadingPost(false);
     if (error) return setMsg(error.message);
+
+    // Extract hashtags
+    const tags = (caption.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1).toLowerCase());
+    if (tags.length > 0 && postRow) {
+      for (const tag of tags) {
+        const { data: existing } = await supabase.from("hashtags").select("id, count").eq("tag", tag).single();
+        let hashtagId = existing?.id;
+        if (existing) {
+          await supabase.from("hashtags").update({ count: existing.count + 1 }).eq("id", existing.id);
+        } else {
+          const { data: newTag } = await supabase.from("hashtags").insert({ tag, count: 1 }).select().single();
+          hashtagId = newTag?.id;
+        }
+        if (hashtagId) {
+          await supabase.from("post_hashtags").insert({ post_id: postRow.id, hashtag_id: hashtagId });
+        }
+      }
+    }
+
     setPostCaption(""); setPostImage(null);
     setOkMsg("Post shared! 🎉"); loadFeed();
   };
@@ -444,8 +469,6 @@ function App() {
       .order("created_at", { ascending: true }).limit(200);
     const msgs = data || [];
     setChatMsgs(msgs);
-
-    // Mark received messages as read
     const toMark = msgs.filter((m) => m.sender === otherId).map((m) => m.id);
     for (const id of toMark) {
       await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id });
@@ -536,6 +559,45 @@ function App() {
   };
 
   const openUserProfile = (p) => { if (p && p.id) navigate("/user/" + p.id); };
+
+  // ---------- Search & Trending ----------
+  const runSearch = async (query) => {
+    const q = (query || searchQuery).trim();
+    if (!q) return;
+    setBusy(true);
+
+    if (q.startsWith("#")) {
+      const tag = q.slice(1).toLowerCase();
+      const { data: tagRow } = await supabase.from("hashtags").select("id").eq("tag", tag).single();
+      let posts = [];
+      if (tagRow) {
+        const { data: ph } = await supabase.from("post_hashtags").select("post_id").eq("hashtag_id", tagRow.id);
+        const postIds = (ph || []).map((x) => x.post_id);
+        if (postIds.length > 0) {
+          const { data: ps } = await supabase.from("posts")
+            .select("id, caption, image_url, created_at, user_id").in("id", postIds)
+            .order("created_at", { ascending: false }).limit(30);
+          posts = ps || [];
+        }
+      }
+      setSearchResults({ users: [], posts });
+    } else {
+      const { data: users } = await supabase.from("profiles")
+        .select("id, name, avatar_url")
+        .ilike("name", "%" + q + "%").limit(30);
+      const { data: posts } = await supabase.from("posts")
+        .select("id, caption, image_url, created_at")
+        .ilike("caption", "%" + q + "%").limit(30);
+      setSearchResults({ users: users || [], posts: posts || [] });
+    }
+    setBusy(false);
+  };
+
+  const loadTrending = async () => {
+    const { data } = await supabase.from("hashtags")
+      .select("tag, count").order("count", { ascending: false }).limit(10);
+    setTrending(data || []);
+  };
 
   // ---------- Stories / Reels ----------
   const loadStories = async () => {
@@ -792,7 +854,6 @@ function App() {
           <main className="hero">
             {message}{okMessage}
 
-            {/* Stories */}
             <div style={{ position: "relative", maxWidth: 600, margin: "0 auto 12px" }}>
               <div id="stories-scroll" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 8px" }}>
                 <div style={{ textAlign: "center", minWidth: 72 }}>
@@ -825,10 +886,9 @@ function App() {
               </div>
             </div>
 
-            {/* Create post */}
             <div className="form">
               <h3>Create New Post</h3>
-              <input type="text" placeholder="What's on your mind?"
+              <input type="text" placeholder="What's on your mind? (use #hashtags)"
                 value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
               <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
                 {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
@@ -907,6 +967,59 @@ function App() {
                 </div>
               );
             })}
+          </main>
+        )}
+
+        {/* SEARCH / EXPLORE */}
+        {page === "discover" && (
+          <main className="hero">
+            <h1>🔍 Search & Explore</h1>
+            {message}{okMessage}
+
+            <div className="form">
+              <input type="text" placeholder="Search users or #hashtags..."
+                value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+              <button className="start" onClick={() => runSearch()}>Search</button>
+            </div>
+
+            {searchResults && (
+              <div className="form" style={{ maxWidth: 500, margin: "10px auto" }}>
+                {searchResults.users.length > 0 && (
+                  <>
+                    <h3>👥 Users</h3>
+                    {searchResults.users.map((u) => (
+                      <div key={u.id} className="post" style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
+                        onClick={() => navigate("/user/" + u.id)}>
+                        <Avatar url={u.avatar_url} size={42} />
+                        <b>{u.name || "User"}</b>
+                      </div>
+                    ))}
+                  </>
+                )}
+                {searchResults.posts.length > 0 && (
+                  <>
+                    <h3>📸 Posts</h3>
+                    {searchResults.posts.map((p) => (
+                      <div key={p.id} className="post">
+                        <p>{p.caption}</p>
+                        {p.image_url && <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12 }} />}
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+
+            <h3 style={{ maxWidth: 500, margin: "20px auto 8px" }}>🔥 Trending Hashtags</h3>
+            <div className="form" style={{ maxWidth: 500, margin: "0 auto" }}>
+              {trending.length === 0 && <p>No trending hashtags yet.</p>}
+              {trending.map((t) => (
+                <div key={t.tag} className="post" style={{ cursor: "pointer" }}
+                  onClick={() => { setSearchQuery("#" + t.tag); runSearch("#" + t.tag); }}>
+                  <b>#{t.tag}</b> <span style={{ color: "#888" }}>· {t.count} posts</span>
+                </div>
+              ))}
+            </div>
           </main>
         )}
 
@@ -1052,32 +1165,6 @@ function App() {
               <button onClick={nextStory}>Next ➡️</button>
             </div>
           </div>
-        )}
-
-        {/* DISCOVER */}
-        {page === "discover" && (
-          <main className="hero">
-            <h1>💞 Discover</h1>
-            {message}{okMessage}
-            <div className="form">
-              {busy && <p>Loading...</p>}
-              {!busy && cards.length === 0 && <p>No more profiles right now. Come back later! 🌸</p>}
-              {cards.length > 0 && (
-                <div className="post">
-                  <div style={{ textAlign: "center" }}><Avatar url={cards[0].avatar_url} size={140} /></div>
-                  <h3>{cards[0].name || "New member"}{cards[0].age ? ", " + cards[0].age : ""}</h3>
-                  <p>📍 {cards[0].city || "City not added"}</p>
-                  <p>{cards[0].bio || "No bio yet."}</p>
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
-                    <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
-                    <button onClick={() => likeCard(cards[0])}>💜 Like</button>
-                    <button onClick={() => followUser(cards[0].id)}>+ Follow</button>
-                    <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </main>
         )}
 
         {/* MESSAGES / MATCHES */}
