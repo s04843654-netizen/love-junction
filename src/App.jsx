@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, useParams } from "react-router-dom";
 import "./index.css";
 import { supabase } from "./supabaseClient";
 
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const params = useParams();
 
   const [user, setUser] = useState(null);
   const [msg, setMsg] = useState("");
@@ -53,21 +54,34 @@ function App() {
   const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
   const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
 
-  // ---- Stories के लिए state ----
-  const [stories, setStories] = useState([]); // { user, items: [...] }
-  const [viewingStory, setViewingStory] = useState(null); // { user, items, index }
+  // Stories
+  const [stories, setStories] = useState([]);
+  const [viewingStory, setViewingStory] = useState(null);
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyFile, setStoryFile] = useState(null);
   const [storyCaption, setStoryCaption] = useState("");
 
-  const page = location.pathname.replace("/", "") || "auth";
+  // Reels
+  const [reels, setReels] = useState([]);
+  const [reelVideoFile, setReelVideoFile] = useState(null);
+  const [reelCaption, setReelCaption] = useState("");
+  const [reelUploading, setReelUploading] = useState(false);
+  const [reelLikes, setReelLikes] = useState({});
+  const [reelLikedByMe, setReelLikedByMe] = useState([]);
+  const [reelCommentsOpen, setReelCommentsOpen] = useState(null);
+  const [reelCommentsMap, setReelCommentsMap] = useState({});
+  const [reelCommentText, setReelCommentText] = useState("");
 
+  const page = location.pathname.startsWith("/user/") ? "userprofile"
+    : (location.pathname.replace("/", "") || "auth");
+
+  // ---- Auth effect ----
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
       setUser(u);
       if (u && location.pathname === "/") navigate("/home");
-      if (!u) navigate("/auth");
+      if (!u && location.pathname !== "/auth") navigate("/auth");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session ? session.user : null;
@@ -95,8 +109,10 @@ function App() {
     if (page === "admin") loadAdmin();
     if (page === "home") { loadFeed(); loadStories(); }
     if (page === "notifications") loadNotifs();
+    if (page === "reels") loadReels();
+    if (page === "userprofile" && params.id) loadOtherProfile(params.id);
     // eslint-disable-next-line
-  }, [page, user]);
+  }, [page, user, params.id]);
 
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
@@ -247,7 +263,6 @@ function App() {
     loadFeed();
   };
 
-  // ---------- Post Like ----------
   const toggleLike = async (postId) => {
     const already = likedByMe.includes(postId);
     if (already) {
@@ -264,7 +279,6 @@ function App() {
     loadFeed();
   };
 
-  // ---------- Comments ----------
   const openCommentsFor = async (postId) => {
     if (openComments === postId) return setOpenComments(null);
     setOpenComments(postId);
@@ -451,29 +465,31 @@ function App() {
     setOkMsg("User unbanned."); loadAdmin();
   };
 
-  // ---------- View other user profile ----------
-  const openUserProfile = async (p) => {
-    setViewProfile(p);
+  // ---------- View other profile (separate page /user/:id) ----------
+  const loadOtherProfile = async (uid) => {
+    const { data: prof } = await supabase.from("profiles")
+      .select("id, name, age, city, bio, gender, avatar_url").eq("id", uid).single();
+    setViewProfile(prof || { id: uid });
     const { data: posts } = await supabase.from("posts").select("id, caption, image_url, created_at")
-      .eq("user_id", p.id).order("created_at", { ascending: false }).limit(30);
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
     setViewProfilePosts(posts || []);
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", p.id);
-    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", p.id);
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", uid);
     setViewProfileFollowing((f1 || []).map((r) => r.following));
     setViewProfileFollowers((f2 || []).map((r) => r.follower));
   };
 
+  const openUserProfile = (p) => {
+    if (p && p.id) navigate("/user/" + p.id);
+  };
+
   // ---------- Stories ----------
   const loadStories = async () => {
-    // हर यूज़र की latest unexpired stories (सिर्फ़ 24 घंटे के अंदर)
-    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await supabase.from("stories")
       .select("id, user_id, media_url, media_type, caption, created_at, expires_at")
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false });
     if (error) return;
-
-    // user_id के हिसाब से ग्रुप करें
     const groupMap = {};
     (data || []).forEach((s) => {
       if (!groupMap[s.user_id]) groupMap[s.user_id] = [];
@@ -489,7 +505,6 @@ function App() {
       user: profilesMap[uid] || { id: uid, name: "Member" },
       items: groupMap[uid].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
     }));
-    // अपनी स्टोरी सबसे आगे
     grouped.sort((a, b) => (a.user.id === user.id ? -1 : b.user.id === user.id ? 1 : 0));
     setStories(grouped);
   };
@@ -518,7 +533,6 @@ function App() {
 
   const openStoryViewer = async (group, index = 0) => {
     setViewingStory({ user: group.user, items: group.items, index });
-    // पहली स्टोरी देखी हुई दर्ज करें
     recordStoryView(group.items[index].id);
   };
 
@@ -533,7 +547,6 @@ function App() {
       setViewingStory({ ...viewingStory, index: nextIndex });
       recordStoryView(viewingStory.items[nextIndex].id);
     } else {
-      // अगली यूज़र की स्टोरी
       const currentGroupIdx = stories.findIndex((g) => g.user.id === viewingStory.user.id);
       const nextGroup = stories[currentGroupIdx + 1];
       if (nextGroup) {
@@ -560,6 +573,89 @@ function App() {
     loadStories();
   };
 
+  // ---------- Reels ----------
+  const loadReels = async () => {
+    setBusy(true); setMsg("");
+    const { data, error } = await supabase.from("reels")
+      .select("id, user_id, video_url, caption, created_at")
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) { setBusy(false); return setMsg(error.message); }
+    const ids = [...new Set((data || []).map((r) => r.user_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    setReels((data || []).map((r) => ({ ...r, profile: profilesMap[r.user_id] || {} })));
+
+    if ((data || []).length > 0) {
+      const reelIds = data.map((r) => r.id);
+      const { data: likes } = await supabase.from("reel_likes").select("reel_id, user_id").in("reel_id", reelIds);
+      const counts = {};
+      const mine = [];
+      (likes || []).forEach((l) => {
+        counts[l.reel_id] = (counts[l.reel_id] || 0) + 1;
+        if (l.user_id === user.id) mine.push(l.reel_id);
+      });
+      setReelLikes(counts);
+      setReelLikedByMe(mine);
+    }
+    setBusy(false);
+  };
+
+  const uploadReel = async () => {
+    if (!reelVideoFile) return setMsg("Select a video for your reel.");
+    setReelUploading(true); setMsg(""); setOkMsg("");
+    const ext = reelVideoFile.name.split(".").pop();
+    const path = user.id + "/reel-" + Date.now() + "." + ext;
+    const { error: upErr } = await supabase.storage.from("reels").upload(path, reelVideoFile);
+    if (upErr) { setReelUploading(false); return setMsg("Upload failed: " + upErr.message); }
+    const { data: pub } = supabase.storage.from("reels").getPublicUrl(path);
+    const { error: dbErr } = await supabase.from("reels").insert({
+      user_id: user.id, video_url: pub.publicUrl, caption: reelCaption.trim()
+    });
+    setReelUploading(false);
+    if (dbErr) return setMsg(dbErr.message);
+    setReelVideoFile(null); setReelCaption("");
+    setOkMsg("Reel posted! 🎬");
+    loadReels();
+  };
+
+  const toggleReelLike = async (reelId) => {
+    const already = reelLikedByMe.includes(reelId);
+    if (already) {
+      await supabase.from("reel_likes").delete().eq("reel_id", reelId).eq("user_id", user.id);
+    } else {
+      await supabase.from("reel_likes").insert({ reel_id: reelId, user_id: user.id });
+    }
+    loadReels();
+  };
+
+  const openReelComments = async (reelId) => {
+    if (reelCommentsOpen === reelId) return setReelCommentsOpen(null);
+    setReelCommentsOpen(reelId);
+    const { data } = await supabase.from("reel_comments")
+      .select("id, user_id, body, created_at")
+      .eq("reel_id", reelId).order("created_at", { ascending: true }).limit(50);
+    const ids = [...new Set((data || []).map((c) => c.user_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    const withProfiles = (data || []).map((c) => ({ ...c, profile: profilesMap[c.user_id] || {} }));
+    setReelCommentsMap((m) => ({ ...m, [reelId]: withProfiles }));
+  };
+
+  const addReelComment = async (reelId) => {
+    if (!reelCommentText.trim()) return;
+    const body = reelCommentText.trim();
+    setReelCommentText("");
+    const { error } = await supabase.from("reel_comments").insert({ reel_id: reelId, user_id: user.id, body });
+    if (error) return setMsg(error.message);
+    openReelComments(reelId);
+  };
+
   const message = msg ? (<p style={{ color: "#d6336c", fontWeight: 600, margin: "6px 0" }}>{msg}</p>) : null;
   const okMessage = okMsg ? (<p style={{ color: "#7c3aed", fontWeight: 700, margin: "6px 0" }}>{okMsg}</p>) : null;
 
@@ -567,6 +663,16 @@ function App() {
     url ? (<img src={url} alt="avatar" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "3px solid #9c27b0", marginBottom: 8 }} />)
     : (<div style={{ width: size, height: size, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, marginBottom: 8 }}>💜</div>)
   );
+
+  // ---------- Nav Bar (Instagram-style: bottom on mobile, sidebar on desktop) ----------
+  const navItems = [
+    { key: "home", label: "🏠 Home" },
+    { key: "discover", label: "💞 Discover" },
+    { key: "reels", label: "🎬 Reels" },
+    { key: "matches", label: "💬 Messages" },
+    { key: "notifications", label: "🔔" },
+    { key: "profile", label: "👤 Profile" },
+  ];
 
   // ================= LOGIN / SIGNUP =================
   if (!user) {
@@ -603,19 +709,20 @@ function App() {
 
   // ================= LOGGED IN =================
   return (
-    <div className="app">
-      <header className="navbar">
-        <h2 onClick={() => go("home")}>💜 Love Junction</h2>
-        <div>
-          <button onClick={() => go("home")}>Home</button>
-          <button onClick={() => go("discover")}>Discover</button>
-          <button onClick={() => go("matches")}>💬 Messages</button>
-          <button onClick={() => go("notifications")}>🔔</button>
-          <button onClick={() => go("profile")}>Profile</button>
+    <div className="app" style={{ paddingBottom: 70 }}>
+      {/* Desktop sidebar / mobile top brand */}
+      <header className="navbar" style={{ justifyContent: "space-between" }}>
+        <h2 onClick={() => go("home")} style={{ cursor: "pointer" }}>💜 Love Junction</h2>
+        <div className="desktop-nav">
+          {navItems.map((n) => (
+            <button key={n.key} onClick={() => go(n.key)}>{n.label}</button>
+          ))}
           {isAdmin && <button onClick={() => go("admin")}>Admin</button>}
           <button onClick={handleLogout}>Logout</button>
         </div>
       </header>
+
+      {/* ---- CONTENT ---- */}
 
       {/* HOME FEED */}
       {page === "home" && (
@@ -623,41 +730,49 @@ function App() {
           <h1>🏠 Home Feed</h1>
           {message}{okMessage}
 
-          {/* STORIES BAR */}
-          <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 4px", marginBottom: 12 }}>
-            {/* अपनी स्टोरी जोड़ने का बटन */}
-            <div style={{ textAlign: "center", minWidth: 72 }}>
-              <label style={{ cursor: "pointer" }}>
-                <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, border: "3px solid #9c27b0" }}>＋</div>
-                <input type="file" accept="image/*,video/*" style={{ display: "none" }}
-                  onChange={(e) => { setStoryFile(e.target.files[0]); }} />
-              </label>
-              <small>Your Story</small>
-            </div>
-
-            {/* अपलोड की पुष्टि (अगर फ़ाइल चुनी है) */}
-            {storyFile && (
-              <div style={{ textAlign: "center", minWidth: 100 }}>
-                <div style={{ fontSize: 12 }}>{storyFile.name.slice(0, 12)}...</div>
-                <button onClick={uploadStory} disabled={storyUploading}>
-                  {storyUploading ? "Uploading..." : "Post Story"}
-                </button>
+          {/* STORIES BAR with horizontal scroll + arrows */}
+          <div style={{ position: "relative", maxWidth: 600, margin: "0 auto 12px" }}>
+            <button
+              onClick={() => {
+                const el = document.getElementById("stories-scroll");
+                if (el) el.scrollBy({ left: -200, behavior: "smooth" });
+              }}
+              style={{ position: "absolute", left: 0, top: "30%", zIndex: 2 }}>◀</button>
+            <div id="stories-scroll" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 36px" }}>
+              <div style={{ textAlign: "center", minWidth: 72 }}>
+                <label style={{ cursor: "pointer" }}>
+                  <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, border: "3px solid #9c27b0" }}>＋</div>
+                  <input type="file" accept="image/*,video/*" style={{ display: "none" }}
+                    onChange={(e) => { setStoryFile(e.target.files[0]); }} />
+                </label>
+                <small>Your Story</small>
               </div>
-            )}
 
-            {/* बाकी लोगों की स्टोरी रिंग्स */}
-            {stories.map((g) => (
-              <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 72 }}
-                onClick={() => openStoryViewer(g, 0)}>
-                <div style={{
-                  width: 64, height: 64, borderRadius: "50%",
-                  padding: 3, background: "linear-gradient(45deg,#e91e63,#9c27b0)"
-                }}>
-                  <Avatar url={g.user.avatar_url} size={58} />
+              {storyFile && (
+                <div style={{ textAlign: "center", minWidth: 100 }}>
+                  <div style={{ fontSize: 12 }}>{storyFile.name.slice(0, 12)}...</div>
+                  <button onClick={uploadStory} disabled={storyUploading}>
+                    {storyUploading ? "Uploading..." : "Post Story"}
+                  </button>
                 </div>
-                <small>{g.user.id === user.id ? "You" : g.user.name?.split(" ")[0] || "User"}</small>
-              </div>
-            ))}
+              )}
+
+              {stories.map((g) => (
+                <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 72 }}
+                  onClick={() => openStoryViewer(g, 0)}>
+                  <div style={{ width: 64, height: 64, borderRadius: "50%", padding: 3, background: "linear-gradient(45deg,#e91e63,#9c27b0)" }}>
+                    <Avatar url={g.user.avatar_url} size={58} />
+                  </div>
+                  <small>{g.user.id === user.id ? "You" : g.user.name?.split(" ")[0] || "User"}</small>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => {
+                const el = document.getElementById("stories-scroll");
+                if (el) el.scrollBy({ left: 200, behavior: "smooth" });
+              }}
+              style={{ position: "absolute", right: 0, top: "30%", zIndex: 2 }}>▶</button>
           </div>
 
           <div className="form">
@@ -689,13 +804,10 @@ function App() {
                 </div>
                 {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
                 {p.image_url && (
-                  <img src={p.image_url} alt="post"
-                    style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                  <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
                 )}
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                  <button onClick={() => toggleLike(p.id)}>
-                    {liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}
-                  </button>
+                  <button onClick={() => toggleLike(p.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
                   <button onClick={() => openCommentsFor(p.id)}>💬 Comment</button>
                 </div>
                 {openComments === p.id && (
@@ -712,9 +824,68 @@ function App() {
                     </div>
                   </div>
                 )}
-                <small style={{ color: "#888" }}>
-                  {new Date(p.created_at).toLocaleString()}
-                </small>
+                <small style={{ color: "#888" }}>{new Date(p.created_at).toLocaleString()}</small>
+              </div>
+            );
+          })}
+        </main>
+      )}
+
+      {/* REELS */}
+      {page === "reels" && (
+        <main className="hero">
+          <h1>🎬 Reels</h1>
+          {message}{okMessage}
+
+          <div className="form">
+            <h3>Upload a Reel</h3>
+            <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
+              {reelUploading ? "Uploading..." : (reelVideoFile ? "🎬 " + reelVideoFile.name : "🎬 Choose Video")}
+              <input type="file" accept="video/*" style={{ display: "none" }}
+                onChange={(e) => setReelVideoFile(e.target.files[0])} disabled={reelUploading} />
+            </label>
+            <input type="text" placeholder="Caption..." value={reelCaption}
+              onChange={(e) => setReelCaption(e.target.value)} />
+            <button className="start" onClick={uploadReel} disabled={reelUploading}>
+              {reelUploading ? "Please wait..." : "Post Reel"}
+            </button>
+          </div>
+
+          {busy && <p>Loading reels...</p>}
+          {!busy && reels.length === 0 && <p>No reels yet. Be the first to post one! 🎬</p>}
+
+          {reels.map((r) => {
+            const liked = reelLikedByMe.includes(r.id);
+            const count = reelLikes[r.id] || 0;
+            return (
+              <div key={r.id} className="post" style={{ maxWidth: 360, margin: "12px auto" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
+                  onClick={() => openUserProfile(r.profile)}>
+                  <Avatar url={r.profile?.avatar_url} size={42} />
+                  <b>{r.profile?.name || "Member"}</b>
+                </div>
+                <video src={r.video_url} controls loop playsInline
+                  style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000" }} />
+                {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
+                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                  <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
+                  <button onClick={() => openReelComments(r.id)}>💬 Comment</button>
+                </div>
+                {reelCommentsOpen === r.id && (
+                  <div style={{ marginTop: 8, textAlign: "left" }}>
+                    {(reelCommentsMap[r.id] || []).map((c) => (
+                      <div key={c.id} style={{ padding: "4px 0" }}>
+                        <b>{c.profile?.name || "User"}:</b> {c.body}
+                      </div>
+                    ))}
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <input type="text" placeholder="Write a comment..."
+                        value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} />
+                      <button className="start" onClick={() => addReelComment(r.id)}>Send</button>
+                    </div>
+                  </div>
+                )}
+                <small style={{ color: "#888" }}>{new Date(r.created_at).toLocaleString()}</small>
               </div>
             );
           })}
@@ -723,46 +894,32 @@ function App() {
 
       {/* STORY VIEWER */}
       {viewingStory && (
-        <div style={{
-          position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
+        <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
           background: "rgba(0,0,0,0.92)", zIndex: 1000,
-          display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column"
-        }}>
-          {/* प्रोग्रेस बार */}
+          display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
           <div style={{ display: "flex", gap: 4, width: "90%", maxWidth: 420, marginBottom: 10 }}>
             {viewingStory.items.map((_, i) => (
-              <div key={i} style={{
-                flex: 1, height: 4, borderRadius: 2,
-                background: i <= viewingStory.index ? "#fff" : "rgba(255,255,255,0.3)"
-              }} />
+              <div key={i} style={{ flex: 1, height: 4, borderRadius: 2,
+                background: i <= viewingStory.index ? "#fff" : "rgba(255,255,255,0.3)" }} />
             ))}
           </div>
-
-          {/* हेडर */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", width: "90%", maxWidth: 420, marginBottom: 8 }}>
             <Avatar url={viewingStory.user.avatar_url} size={38} />
             <b>{viewingStory.user.name || "Member"}</b>
-            <span style={{ marginLeft: "auto" }}>
-              <button onClick={() => setViewingStory(null)}>✖</button>
-            </span>
+            <span style={{ marginLeft: "auto" }}><button onClick={() => setViewingStory(null)}>✖</button></span>
           </div>
-
-          {/* मीडिया */}
           <div style={{ width: "90%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
             {viewingStory.items[viewingStory.index].media_type === "video" ? (
-              <video src={viewingStory.items[viewingStory.index].media_url}
-                controls autoPlay style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
+              <video src={viewingStory.items[viewingStory.index].media_url} controls autoPlay
+                style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
             ) : (
               <img src={viewingStory.items[viewingStory.index].media_url} alt="story"
                 style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
             )}
           </div>
-
           {viewingStory.items[viewingStory.index].caption && (
             <p style={{ color: "#fff", marginTop: 8 }}>{viewingStory.items[viewingStory.index].caption}</p>
           )}
-
-          {/* नेविगेशन */}
           <div style={{ display: "flex", gap: 20, marginTop: 12 }}>
             <button onClick={prevStory} disabled={viewingStory.index === 0}>⬅️ Prev</button>
             <button onClick={nextStory}>Next ➡️</button>
@@ -932,14 +1089,12 @@ function App() {
         </main>
       )}
 
-      {/* VIEW OTHER PROFILE */}
-      {viewProfile && (
-        <main className="hero" style={{ position: "relative" }}>
-          <button className="start" onClick={() => setViewProfile(null)}>⬅️ Close</button>
+      {/* USER PROFILE PAGE (separate URL /user/:id) */}
+      {page === "userprofile" && viewProfile && (
+        <main className="hero">
+          <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
           <h1>@{viewProfile.name || "user"}</h1>
-          <div style={{ textAlign: "center" }}>
-            <Avatar url={viewProfile.avatar_url} size={140} />
-          </div>
+          <div style={{ textAlign: "center" }}><Avatar url={viewProfile.avatar_url} size={140} /></div>
 
           <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
             <div><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
@@ -949,10 +1104,12 @@ function App() {
 
           <p>{viewProfile.bio || "No bio yet."}</p>
 
-          {!following.includes(viewProfile.id) ? (
-            <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
-          ) : (
-            <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
+          {viewProfile.id !== user.id && (
+            !following.includes(viewProfile.id) ? (
+              <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
+            ) : (
+              <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
+            )
           )}
 
           <h3 style={{ marginTop: 20 }}>Posts</h3>
@@ -1003,7 +1160,21 @@ function App() {
         </main>
       )}
 
-      <footer>© 2026 Love Junction</footer>
+      {/* MOBILE BOTTOM NAV */}
+      <nav className="mobile-bottom-nav" style={{
+        position: "fixed", bottom: 0, left: 0, right: 0,
+        background: "#fff", display: "flex", justifyContent: "space-around",
+        padding: "8px 4px", borderTop: "1px solid #eee", zIndex: 500
+      }}>
+        {navItems.map((n) => (
+          <button key={n.key} onClick={() => go(n.key)}
+            style={{ fontSize: 12, background: "transparent", border: "none", cursor: "pointer" }}>
+            {n.label}
+          </button>
+        ))}
+      </nav>
+
+      <footer style={{ marginBottom: 60 }}>© 2026 Love Junction</footer>
     </div>
   );
 }
