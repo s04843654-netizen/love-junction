@@ -34,6 +34,12 @@ function App() {
   const [chatText, setChatText] = useState("");
   const endRef = useRef(null);
 
+  // Chat image + typing + unread
+  const [chatImage, setChatImage] = useState(null);
+  const [chatUploading, setChatUploading] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
@@ -74,7 +80,6 @@ function App() {
   const [reelCommentsMap, setReelCommentsMap] = useState({});
   const [reelCommentText, setReelCommentText] = useState("");
 
-  // Three-dot menu state
   const [openMenu, setOpenMenu] = useState(null);
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
@@ -102,6 +107,7 @@ function App() {
     supabase.rpc("is_admin").then(({ data, error }) => {
       if (!error && data) setIsAdmin(true); else setIsAdmin(false);
     });
+    loadUnreadCount();
   }, [user]);
 
   useEffect(() => {
@@ -120,7 +126,16 @@ function App() {
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
-    const timer = setInterval(() => loadChat(chatWith.id), 3000);
+    const timer = setInterval(async () => {
+      loadChat(chatWith.id);
+      const { data } = await supabase.from("typing_status")
+        .select("is_typing, updated_at")
+        .eq("user_id", chatWith.id).eq("chat_with", user.id).single();
+      if (data) {
+        const fresh = new Date(data.updated_at).getTime() > Date.now() - 5000;
+        setTyping(data.is_typing && fresh);
+      } else setTyping(false);
+    }, 3000);
     return () => clearInterval(timer);
     // eslint-disable-next-line
   }, [page, chatWith, user]);
@@ -421,13 +436,21 @@ function App() {
     setMatchList(data || []);
   };
 
-  const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); setOpenMenu(null); go("chat"); };
+  const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null); setOpenMenu(null); go("chat"); };
 
   const loadChat = async (otherId) => {
-    const { data } = await supabase.from("messages").select("id, sender, body, created_at")
+    const { data } = await supabase.from("messages").select("id, sender, body, image_url, created_at")
       .or("and(sender.eq." + user.id + ",receiver.eq." + otherId + "),and(sender.eq." + otherId + ",receiver.eq." + user.id + ")")
       .order("created_at", { ascending: true }).limit(200);
-    setChatMsgs(data || []);
+    const msgs = data || [];
+    setChatMsgs(msgs);
+
+    // Mark received messages as read
+    const toMark = msgs.filter((m) => m.sender === otherId).map((m) => m.id);
+    for (const id of toMark) {
+      await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id });
+    }
+    loadUnreadCount();
   };
 
   const sendMsg = async () => {
@@ -437,6 +460,45 @@ function App() {
     const { error } = await supabase.from("messages").insert({ sender: user.id, receiver: chatWith.id, body: text });
     if (error) return setMsg(error.message);
     loadChat(chatWith.id);
+  };
+
+  const sendImage = async () => {
+    if (!chatImage || !chatWith) return;
+    setChatUploading(true); setMsg("");
+    const ext = chatImage.name.split(".").pop();
+    const path = user.id + "/chat-" + Date.now() + "." + ext;
+    const { error: upErr } = await supabase.storage.from("chat_images").upload(path, chatImage);
+    if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
+    const { data: pub } = supabase.storage.from("chat_images").getPublicUrl(path);
+    const { error: dbErr } = await supabase.from("messages").insert({
+      sender: user.id, receiver: chatWith.id, body: "", image_url: pub.publicUrl
+    });
+    setChatUploading(false);
+    if (dbErr) return setMsg(dbErr.message);
+    setChatImage(null);
+    loadChat(chatWith.id);
+  };
+
+  const setTypingStatus = async (isTyping) => {
+    if (!chatWith) return;
+    await supabase.from("typing_status").upsert({
+      user_id: user.id,
+      chat_with: chatWith.id,
+      is_typing: isTyping,
+      updated_at: new Date().toISOString()
+    });
+  };
+
+  const loadUnreadCount = async () => {
+    const { data: msgs } = await supabase.from("messages")
+      .select("id, sender, created_at")
+      .eq("receiver", user.id);
+    if (!msgs) return;
+    const { data: reads } = await supabase.from("message_reads")
+      .select("message_id").eq("reader_id", user.id);
+    const readIds = (reads || []).map((r) => r.message_id);
+    const unread = msgs.filter((m) => !readIds.includes(m.id));
+    setUnreadCount(unread.length);
   };
 
   const loadAdmin = async () => {
@@ -708,12 +770,19 @@ function App() {
       </aside>
 
       <div className="ig-content">
-        {/* TOP BAR — Messages icon only on Home */}
+        {/* TOP BAR */}
         <div className="ig-topbar">
           <div className="ig-logo" onClick={() => go("home")}>Love Junction 💗</div>
           {page === "home" && (
-            <button className="ig-topbar-btn" onClick={() => go("matches")} title="Messages">
+            <button className="ig-topbar-btn" onClick={() => go("matches")} title="Messages" style={{ position: "relative" }}>
               <Send size={22} />
+              {unreadCount > 0 && (
+                <span style={{
+                  position: "absolute", top: -4, right: -6,
+                  background: "#e91e63", color: "#fff",
+                  fontSize: 10, padding: "1px 5px", borderRadius: 10, fontWeight: 700
+                }}>{unreadCount}</span>
+              )}
             </button>
           )}
         </div>
@@ -723,6 +792,7 @@ function App() {
           <main className="hero">
             {message}{okMessage}
 
+            {/* Stories */}
             <div style={{ position: "relative", maxWidth: 600, margin: "0 auto 12px" }}>
               <div id="stories-scroll" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 8px" }}>
                 <div style={{ textAlign: "center", minWidth: 72 }}>
@@ -755,6 +825,7 @@ function App() {
               </div>
             </div>
 
+            {/* Create post */}
             <div className="form">
               <h3>Create New Post</h3>
               <input type="text" placeholder="What's on your mind?"
@@ -788,7 +859,6 @@ function App() {
                     <button
                       onClick={() => setOpenMenu(openMenu === p.id ? null : p.id)}
                       style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", fontSize: 22 }}
-                      title="More options"
                     >⋯</button>
                     {openMenu === p.id && (
                       <div style={{ position: "absolute", right: 10, top: 40, background: "#fff",
@@ -840,7 +910,7 @@ function App() {
           </main>
         )}
 
-        {/* LIKES placeholder */}
+        {/* LIKES */}
         {page === "likes" && (
           <main className="hero">
             <h1>❤️ Likes</h1>
@@ -854,7 +924,6 @@ function App() {
           <main className="hero">
             <h1>🎬 Reels</h1>
             {message}{okMessage}
-
             <div className="form">
               <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
                 {reelUploading ? "Uploading..." : (reelVideoFile ? "🎬 " + reelVideoFile.name : "🎬 Choose Video")}
@@ -887,7 +956,6 @@ function App() {
                     <button
                       onClick={() => setOpenMenu(openMenu === "reel-" + r.id ? null : "reel-" + r.id)}
                       style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", fontSize: 22 }}
-                      title="More options"
                     >⋯</button>
                     {openMenu === "reel-" + r.id && (
                       <div style={{ position: "absolute", right: 10, top: 40, background: "#fff",
@@ -1043,10 +1111,10 @@ function App() {
                 <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", fontSize: 20, cursor: "pointer" }}>⬅️</button>
                 <Avatar url={chatWith.avatar_url} size={40} />
                 <b>{chatWith.name || "Chat"}</b>
+                {typing && <span style={{ fontSize: 12, color: "#9c27b0", marginLeft: 6 }}>typing...</span>}
                 <button
                   onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")}
                   style={{ marginLeft: "auto", background: "transparent", border: "none", fontSize: 22, cursor: "pointer" }}
-                  title="More options"
                 >⋯</button>
                 {openMenu === "chat" && (
                   <div style={{ position: "absolute", right: 16, top: 70, background: "#fff",
@@ -1068,25 +1136,44 @@ function App() {
                   {chatMsgs.length === 0 && <p>Say hi! 👋</p>}
                   {chatMsgs.map((m) => (
                     <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "6px 0" }}>
-                      <span style={{ background: m.sender === user.id ? "#9c27b0" : "#f3e5f5", color: m.sender === user.id ? "#fff" : "#333", padding: "8px 12px", borderRadius: 14, maxWidth: "75%" }}>
-                        {m.body}
-                      </span>
+                      {m.image_url ? (
+                        <img src={m.image_url} alt="chat" style={{ maxWidth: "70%", borderRadius: 12 }} />
+                      ) : (
+                        <span style={{ background: m.sender === user.id ? "#9c27b0" : "#f3e5f5", color: m.sender === user.id ? "#fff" : "#333", padding: "8px 12px", borderRadius: 14, maxWidth: "75%" }}>
+                          {m.body}
+                        </span>
+                      )}
                     </div>
                   ))}
                   <div ref={endRef} />
                 </div>
-                <div style={{ display: "flex", gap: 6 }}>
+
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <label style={{ cursor: "pointer" }}>
+                    <span style={{ fontSize: 22 }}>📷</span>
+                    <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
+                  </label>
+                  {chatImage && (
+                    <span style={{ fontSize: 12 }}>{chatImage.name.slice(0, 12)}...
+                      <button onClick={sendImage} disabled={chatUploading}>
+                        {chatUploading ? "..." : "Send 📤"}
+                      </button>
+                    </span>
+                  )}
                   <input type="text" placeholder="Type a message..." value={chatText}
-                    onChange={(e) => setChatText(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && sendMsg()} />
-                  <button className="start" onClick={sendMsg}>Send</button>
+                    onChange={(e) => {
+                      setChatText(e.target.value);
+                      setTypingStatus(e.target.value.trim() !== "");
+                    }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
+                  <button className="start" onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
                 </div>
               </div>
             )}
           </main>
         )}
 
-        {/* PROFILE — Instagram style */}
+        {/* PROFILE */}
         {page === "profile" && (
           <main className="hero">
             <div style={{ display: "flex", alignItems: "center", gap: 18, maxWidth: 500, margin: "0 auto" }}>
