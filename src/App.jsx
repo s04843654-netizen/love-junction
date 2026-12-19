@@ -10,7 +10,7 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // URL से user id निकालें (useParams पर निर्भर नहीं)
+  // URL से user id निकालें
   const match = location.pathname.match(/^\/user\/(.+)$/);
   const urlUserId = match ? match[1] : null;
 
@@ -31,7 +31,10 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [profileTab, setProfileTab] = useState("grid");
+
+  // Search
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
 
   const [chatWith, setChatWith] = useState(null);
   const [chatMsgs, setChatMsgs] = useState([]);
@@ -413,6 +416,18 @@ function App() {
     setBusy(false);
     if (error) return setMsg(error.message);
     setCards((all || []).filter((p) => !likedIds.includes(p.id) && !blockedIds.includes(p.id)));
+  };
+
+  const searchProfiles = async (q) => {
+    setSearchQuery(q);
+    const query = q.trim().toLowerCase();
+    if (!query) { setSearchResults([]); return; }
+    const { data } = await supabase.from("profiles")
+      .select("id, name, age, city, bio, gender, avatar_url")
+      .neq("id", user.id)
+      .ilike("name", "%" + query + "%")
+      .limit(30);
+    setSearchResults(data || []);
   };
 
   const passCard = (p) => setCards((c) => c.filter((x) => x.id !== p.id));
@@ -1062,31 +1077,25 @@ function App() {
                 type="text"
                 placeholder="Search by name..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => searchProfiles(e.target.value)}
               />
             </div>
 
             <div className="form">
-              {busy && <p>Loading...</p>}
-              {!busy && cards.filter((c) => !searchQuery || (c.name || "").toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
+              {searchQuery.trim() === "" && (
+                <p style={{ color: "#666" }}>Type a name above to search profiles.</p>
+              )}
+              {searchQuery.trim() !== "" && searchResults.length === 0 && (
                 <p>No profiles found. 🌸</p>
               )}
-              {cards
-                .filter((c) => !searchQuery || (c.name || "").toLowerCase().includes(searchQuery.toLowerCase()))
-                .map((c) => (
-                  <div key={c.id} className="post" style={{ cursor: "pointer" }} onClick={() => openUserProfile(c)}>
-                    <div style={{ textAlign: "center" }}><Avatar url={c.avatar_url} size={120} /></div>
-                    <h3>{c.name || "New member"}{c.age ? ", " + c.age : ""}</h3>
-                    <p>📍 {c.city || "City not added"}</p>
-                    <p>{c.bio || "No bio yet."}</p>
-                    <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
-                      <button onClick={(e) => { e.stopPropagation(); passCard(c); }}>✖️ Pass</button>
-                      <button onClick={(e) => { e.stopPropagation(); likeCard(c); }}>💜 Like</button>
-                      <button onClick={(e) => { e.stopPropagation(); followUser(c.id); }}>+ Follow</button>
-                      <button onClick={(e) => { e.stopPropagation(); reportUser(c); }}>🚩 Report</button>
-                    </div>
-                  </div>
-                ))}
+              {searchResults.map((c) => (
+                <div key={c.id} className="post" style={{ cursor: "pointer" }} onClick={() => openUserProfile(c)}>
+                  <div style={{ textAlign: "center" }}><Avatar url={c.avatar_url} size={120} /></div>
+                  <h3>{c.name || "New member"}{c.age ? ", " + c.age : ""}</h3>
+                  <p>📍 {c.city || "City not added"}</p>
+                  <p>{c.bio || "No bio yet."}</p>
+                </div>
+              ))}
             </div>
           </main>
         )}
