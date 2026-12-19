@@ -41,12 +41,18 @@ function App() {
   const [followers, setFollowers] = useState([]);
   const [myPosts, setMyPosts] = useState([]);
 
-  // नए state: likes और comments
-  const [postLikes, setPostLikes] = useState({}); // { post_id: count }
-  const [likedByMe, setLikedByMe] = useState([]); // post_ids जिन्हें मैंने लाइक किया
-  const [openComments, setOpenComments] = useState(null); // किस पोस्ट के कमेंट खुले हैं
-  const [commentsMap, setCommentsMap] = useState({}); // { post_id: [comments] }
+  const [postLikes, setPostLikes] = useState({});
+  const [likedByMe, setLikedByMe] = useState([]);
+  const [openComments, setOpenComments] = useState(null);
+  const [commentsMap, setCommentsMap] = useState({});
   const [commentText, setCommentText] = useState("");
+
+  // नए: Notifications और Profile view
+  const [notifs, setNotifs] = useState([]);
+  const [viewProfile, setViewProfile] = useState(null);
+  const [viewProfilePosts, setViewProfilePosts] = useState([]);
+  const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
+  const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
 
   const page = location.pathname.replace("/", "") || "auth";
 
@@ -82,6 +88,7 @@ function App() {
     if (page === "profile") { loadProfile(); loadMyPosts(); loadFollowing(); }
     if (page === "admin") loadAdmin();
     if (page === "home") loadFeed();
+    if (page === "notifications") loadNotifs();
     // eslint-disable-next-line
   }, [page, user]);
 
@@ -198,7 +205,6 @@ function App() {
     const feed = (data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} }));
     setFeedPosts(feed);
 
-    // likes डेटा
     if (feed.length > 0) {
       const postIds = feed.map((p) => p.id);
       const { data: likes } = await supabase.from("post_likes").select("post_id, user_id").in("post_id", postIds);
@@ -235,13 +241,19 @@ function App() {
     loadFeed();
   };
 
-  // ---------- Post Like / Unlike ----------
+  // ---------- Post Like ----------
   const toggleLike = async (postId) => {
     const already = likedByMe.includes(postId);
     if (already) {
       await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
     } else {
       await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
+      const post = feedPosts.find((p) => p.id === postId);
+      if (post && post.user_id !== user.id) {
+        await supabase.from("notifications").insert({
+          user_id: post.user_id, actor_id: user.id, type: "like", post_id: postId, body: "liked your post"
+        });
+      }
     }
     loadFeed();
   };
@@ -269,6 +281,12 @@ function App() {
     setCommentText("");
     const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: user.id, body });
     if (error) return setMsg(error.message);
+    const post = feedPosts.find((p) => p.id === postId);
+    if (post && post.user_id !== user.id) {
+      await supabase.from("notifications").insert({
+        user_id: post.user_id, actor_id: user.id, type: "comment", post_id: postId, body: "commented: " + body
+      });
+    }
     openCommentsFor(postId);
   };
 
@@ -291,12 +309,38 @@ function App() {
   const followUser = async (otherId) => {
     const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
     if (error && error.code !== "23505") return setMsg(error.message);
+    await supabase.from("notifications").insert({
+      user_id: otherId, actor_id: user.id, type: "follow", body: "started following you"
+    });
     loadFollowing();
   };
+
   const unfollowUser = async (otherId) => {
     const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
     if (error) return setMsg(error.message);
     loadFollowing();
+  };
+
+  // ---------- Notifications ----------
+  const loadNotifs = async () => {
+    setBusy(true);
+    const { data } = await supabase.from("notifications")
+      .select("id, actor_id, type, post_id, body, is_read, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }).limit(50);
+    const ids = [...new Set((data || []).map((n) => n.actor_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    setNotifs((data || []).map((n) => ({ ...n, actor: profilesMap[n.actor_id] || {} })));
+    setBusy(false);
+  };
+
+  const markAllRead = async () => {
+    await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id).eq("is_read", false);
+    loadNotifs();
   };
 
   // ---------- Safety ----------
@@ -401,6 +445,18 @@ function App() {
     setOkMsg("User unbanned."); loadAdmin();
   };
 
+  // ---------- View other user profile ----------
+  const openUserProfile = async (p) => {
+    setViewProfile(p);
+    const { data: posts } = await supabase.from("posts").select("id, caption, image_url, created_at")
+      .eq("user_id", p.id).order("created_at", { ascending: false }).limit(30);
+    setViewProfilePosts(posts || []);
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", p.id);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", p.id);
+    setViewProfileFollowing((f1 || []).map((r) => r.following));
+    setViewProfileFollowers((f2 || []).map((r) => r.follower));
+  };
+
   const message = msg ? (<p style={{ color: "#d6336c", fontWeight: 600, margin: "6px 0" }}>{msg}</p>) : null;
   const okMessage = okMsg ? (<p style={{ color: "#7c3aed", fontWeight: 700, margin: "6px 0" }}>{okMsg}</p>) : null;
 
@@ -451,6 +507,7 @@ function App() {
           <button onClick={() => go("home")}>Home</button>
           <button onClick={() => go("discover")}>Discover</button>
           <button onClick={() => go("matches")}>💬 Messages</button>
+          <button onClick={() => go("notifications")}>🔔</button>
           <button onClick={() => go("profile")}>Profile</button>
           {isAdmin && <button onClick={() => go("admin")}>Admin</button>}
           <button onClick={handleLogout}>Logout</button>
@@ -485,7 +542,8 @@ function App() {
             const count = postLikes[p.id] || 0;
             return (
               <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
+                  onClick={() => openUserProfile(p.profile)}>
                   <Avatar url={p.profile?.avatar_url} size={42} />
                   <b>{p.profile?.name || "Member"}</b>
                 </div>
@@ -648,6 +706,66 @@ function App() {
           <h3 style={{ marginTop: 20 }}>My Posts</h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
             {myPosts.map((p) => (
+              <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                {p.image_url ? (
+                  <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                ) : (
+                  <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* NOTIFICATIONS */}
+      {page === "notifications" && (
+        <main className="hero">
+          <h1>🔔 Notifications</h1>
+          {message}{okMessage}
+          <button className="start" onClick={markAllRead}>Mark all as read</button>
+          {busy && <p>Loading...</p>}
+          {!busy && notifs.length === 0 && <p>No notifications yet.</p>}
+          <div className="form">
+            {notifs.map((n) => (
+              <div key={n.id} className="post" style={{ opacity: n.is_read ? 0.6 : 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Avatar url={n.actor?.avatar_url} size={42} />
+                  <b>{n.actor?.name || "Someone"}</b> {n.body}
+                </div>
+                <small style={{ color: "#888" }}>{new Date(n.created_at).toLocaleString()}</small>
+              </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* VIEW OTHER PROFILE */}
+      {viewProfile && (
+        <main className="hero" style={{ position: "relative" }}>
+          <button className="start" onClick={() => setViewProfile(null)}>⬅️ Close</button>
+          <h1>@{viewProfile.name || "user"}</h1>
+          <div style={{ textAlign: "center" }}>
+            <Avatar url={viewProfile.avatar_url} size={140} />
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
+            <div><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
+            <div><b>{viewProfileFollowers.length}</b><br /><small>Followers</small></div>
+            <div><b>{viewProfileFollowing.length}</b><br /><small>Following</small></div>
+          </div>
+
+          <p>{viewProfile.bio || "No bio yet."}</p>
+
+          {!following.includes(viewProfile.id) ? (
+            <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
+          ) : (
+            <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
+          )}
+
+          <h3 style={{ marginTop: 20 }}>Posts</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            {viewProfilePosts.map((p) => (
               <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
                 {p.image_url ? (
                   <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
