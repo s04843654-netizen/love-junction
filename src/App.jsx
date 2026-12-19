@@ -33,21 +33,29 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
 
-  // URL से पेज तय होगा
+  // Home Feed के लिए state
+  const [feedPosts, setFeedPosts] = useState([]);
+  const [postCaption, setPostCaption] = useState("");
+  const [postImage, setPostImage] = useState(null);
+  const [uploadingPost, setUploadingPost] = useState(false);
+  const [following, setFollowing] = useState([]);
+  const [followers, setFollowers] = useState([]);
+  const [myPosts, setMyPosts] = useState([]);
+
   const page = location.pathname.replace("/", "") || "auth";
 
-  // लॉगिन स्थिति जाँचें
+  // लॉगिन जाँच
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
       setUser(u);
-      if (u && location.pathname === "/") navigate("/discover");
+      if (u && location.pathname === "/") navigate("/home");
       if (!u) navigate("/auth");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session ? session.user : null;
       setUser(u);
-      if (u && location.pathname === "/") navigate("/discover");
+      if (u && location.pathname === "/") navigate("/home");
       if (!u) navigate("/auth");
     });
     return () => listener.subscription.unsubscribe();
@@ -63,17 +71,18 @@ function App() {
     });
   }, [user]);
 
-  // पेज बदलने पर डेटा लोड करें
+  // पेज बदलने पर डेटा लोड
   useEffect(() => {
     if (!user) return;
     if (page === "discover") loadDiscover();
     if (page === "matches") loadMatches();
-    if (page === "profile") loadProfile();
+    if (page === "profile") { loadProfile(); loadMyPosts(); loadFollowing(); }
     if (page === "admin") loadAdmin();
+    if (page === "home") loadFeed();
     // eslint-disable-next-line
   }, [page, user]);
 
-  // Chat मैसेज लोड करें
+  // Chat लोड
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
@@ -86,10 +95,7 @@ function App() {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
   }, [chatMsgs]);
 
-  const go = (p) => {
-    setMsg(""); setOkMsg("");
-    navigate("/" + p);
-  };
+  const go = (p) => { setMsg(""); setOkMsg(""); navigate("/" + p); };
 
   const isAdult = (dateStr) => {
     const birth = new Date(dateStr);
@@ -124,7 +130,7 @@ function App() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) return setMsg(error.message);
-    setPassword(""); go("discover");
+    setPassword(""); go("home");
   };
 
   const handleLogout = async () => {
@@ -170,6 +176,61 @@ function App() {
     if (dbErr) return setMsg(dbErr.message);
     setMe((m) => ({ ...m, avatar_url: url }));
     setOkMsg("Photo uploaded! 📸");
+  };
+
+  // ---------- Home Feed ----------
+  const loadFeed = async () => {
+    setBusy(true); setMsg("");
+    const { data, error } = await supabase.from("posts")
+      .select("id, user_id, caption, image_url, created_at")
+      .order("created_at", { ascending: false }).limit(50);
+    if (error) { setBusy(false); return setMsg(error.message); }
+    const ids = [...new Set((data || []).map((p) => p.user_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles")
+        .select("id, name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    setFeedPosts((data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} })));
+    setBusy(false);
+  };
+
+  const createPost = async () => {
+    if (!postCaption.trim() && !postImage) return setMsg("Write something or add a photo.");
+    setUploadingPost(true); setMsg(""); setOkMsg("");
+    let imageUrl = null;
+    if (postImage) {
+      const path = user.id + "/post-" + Date.now() + "." + postImage.name.split(".").pop();
+      const { error: upErr } = await supabase.storage.from("posts").upload(path, postImage);
+      if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
+      const { data: pub } = supabase.storage.from("posts").getPublicUrl(path);
+      imageUrl = pub.publicUrl;
+    }
+    const { error } = await supabase.from("posts").insert({
+      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl
+    });
+    setUploadingPost(false);
+    if (error) return setMsg(error.message);
+    setPostCaption(""); setPostImage(null);
+    setOkMsg("Post shared! 🎉");
+    loadFeed();
+  };
+
+  // ---------- My Posts ----------
+  const loadMyPosts = async () => {
+    const { data } = await supabase.from("posts")
+      .select("id, caption, image_url, created_at")
+      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
+    setMyPosts(data || []);
+  };
+
+  // ---------- Follow ----------
+  const loadFollowing = async () => {
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
+    setFollowing((f1 || []).map((r) => r.following));
+    setFollowers((f2 || []).map((r) => r.follower));
   };
 
   // ---------- Safety ----------
@@ -282,7 +343,7 @@ function App() {
     : (<div style={{ width: size, height: size, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, marginBottom: 8 }}>💜</div>)
   );
 
-  // ================= LOGIN / SIGNUP SCREEN =================
+  // ================= LOGIN / SIGNUP =================
   if (!user) {
     return (
       <div className="app">
@@ -301,13 +362,10 @@ function App() {
             )}
             <input type="email" placeholder="Email Address" value={email} onChange={(e) => setEmail(e.target.value)} />
             <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-
             {message}
-
             <button className="start" disabled={busy} onClick={authMode === "login" ? handleLogin : handleSignup}>
               {busy ? "Please wait..." : (authMode === "login" ? "Login" : "Create Account")}
             </button>
-
             <p onClick={() => { setAuthMode(authMode === "login" ? "signup" : "login"); setMsg(""); }}>
               {authMode === "login" ? "New here? Create Account" : "Already registered? Login"}
             </p>
@@ -318,12 +376,13 @@ function App() {
     );
   }
 
-  // ================= LOGGED IN APP =================
+  // ================= LOGGED IN =================
   return (
     <div className="app">
       <header className="navbar">
-        <h2 onClick={() => go("discover")}>💜 Love Junction</h2>
+        <h2 onClick={() => go("home")}>💜 Love Junction</h2>
         <div>
+          <button onClick={() => go("home")}>Home</button>
           <button onClick={() => go("discover")}>Discover</button>
           <button onClick={() => go("matches")}>💬 Messages</button>
           <button onClick={() => go("profile")}>Profile</button>
@@ -331,6 +390,48 @@ function App() {
           <button onClick={handleLogout}>Logout</button>
         </div>
       </header>
+
+      {/* HOME FEED */}
+      {page === "home" && (
+        <main className="hero">
+          <h1>🏠 Home Feed</h1>
+          {message}{okMessage}
+
+          <div className="form">
+            <h3>Create New Post</h3>
+            <input type="text" placeholder="What's on your mind?"
+              value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
+            <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
+              {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
+              <input type="file" accept="image/*" style={{ display: "none" }}
+                onChange={(e) => setPostImage(e.target.files[0])} disabled={uploadingPost} />
+            </label>
+            <button className="start" onClick={createPost} disabled={uploadingPost}>
+              {uploadingPost ? "Please wait..." : "Share Post"}
+            </button>
+          </div>
+
+          {busy && <p>Loading feed...</p>}
+          {!busy && feedPosts.length === 0 && <p>No posts yet. Be the first to share! 💜</p>}
+
+          {feedPosts.map((p) => (
+            <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <Avatar url={p.profile?.avatar_url} size={42} />
+                <b>{p.profile?.name || "Member"}</b>
+              </div>
+              {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
+              {p.image_url && (
+                <img src={p.image_url} alt="post"
+                  style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+              )}
+              <small style={{ color: "#888" }}>
+                {new Date(p.created_at).toLocaleString()}
+              </small>
+            </div>
+          ))}
+        </main>
+      )}
 
       {/* DISCOVER */}
       {page === "discover" && (
@@ -355,7 +456,7 @@ function App() {
         </main>
       )}
 
-      {/* MATCHES / MESSAGES */}
+      {/* MATCHES */}
       {page === "matches" && (
         <main className="hero">
           <h1>💬 Messages</h1>
@@ -406,7 +507,7 @@ function App() {
         </main>
       )}
 
-      {/* PROFILE (Instagram style) */}
+      {/* PROFILE */}
       {page === "profile" && (
         <main className="hero">
           <h1>@{me.name || (user.user_metadata && user.user_metadata.name) || "user"}</h1>
@@ -415,9 +516,9 @@ function App() {
           </div>
 
           <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
-            <div><b>{matchList.length}</b><br /><small>Matches</small></div>
-            <div><b>{me.age || "--"}</b><br /><small>Age</small></div>
-            <div><b>{me.city || "--"}</b><br /><small>City</small></div>
+            <div><b>{myPosts.length}</b><br /><small>Posts</small></div>
+            <div><b>{followers.length}</b><br /><small>Followers</small></div>
+            <div><b>{following.length}</b><br /><small>Following</small></div>
           </div>
 
           <p>{me.bio || "No bio yet. Tell others about yourself!"}</p>
@@ -450,6 +551,19 @@ function App() {
               </button>
             </div>
           )}
+
+          <h3 style={{ marginTop: 20 }}>My Posts</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            {myPosts.map((p) => (
+              <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                {p.image_url ? (
+                  <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                ) : (
+                  <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                )}
+              </div>
+            ))}
+          </div>
         </main>
       )}
 
