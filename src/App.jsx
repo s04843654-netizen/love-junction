@@ -54,14 +54,12 @@ function App() {
   const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
   const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
 
-  // Stories
   const [stories, setStories] = useState([]);
   const [viewingStory, setViewingStory] = useState(null);
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyFile, setStoryFile] = useState(null);
   const [storyCaption, setStoryCaption] = useState("");
 
-  // Reels
   const [reels, setReels] = useState([]);
   const [reelVideoFile, setReelVideoFile] = useState(null);
   const [reelCaption, setReelCaption] = useState("");
@@ -75,7 +73,6 @@ function App() {
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : (location.pathname.replace("/", "") || "auth");
 
-  // ---- Auth effect ----
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
@@ -137,7 +134,6 @@ function App() {
     return age >= 18;
   };
 
-  // ---------- Auth ----------
   const handleSignup = async () => {
     if (!name.trim()) return setMsg("Please enter your name.");
     if (!dob) return setMsg("Please enter your date of birth.");
@@ -170,7 +166,6 @@ function App() {
     go("auth");
   };
 
-  // ---------- Profile ----------
   const loadProfile = async () => {
     const { data } = await supabase.from("profiles")
       .select("name, age, city, bio, gender, avatar_url").eq("id", user.id).single();
@@ -209,7 +204,6 @@ function App() {
     setOkMsg("Photo uploaded! 📸");
   };
 
-  // ---------- Home Feed ----------
   const loadFeed = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("posts")
@@ -310,7 +304,6 @@ function App() {
     openCommentsFor(postId);
   };
 
-  // ---------- My Posts ----------
   const loadMyPosts = async () => {
     const { data } = await supabase.from("posts")
       .select("id, caption, image_url, created_at")
@@ -318,7 +311,6 @@ function App() {
     setMyPosts(data || []);
   };
 
-  // ---------- Follow ----------
   const loadFollowing = async () => {
     const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
     const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
@@ -341,7 +333,6 @@ function App() {
     loadFollowing();
   };
 
-  // ---------- Notifications ----------
   const loadNotifs = async () => {
     setBusy(true);
     const { data } = await supabase.from("notifications")
@@ -363,7 +354,6 @@ function App() {
     loadNotifs();
   };
 
-  // ---------- Safety ----------
   const reportUser = async (p) => {
     const reason = window.prompt("Why are you reporting " + (p.name || "this person") + "?");
     if (reason === null) return;
@@ -386,7 +376,6 @@ function App() {
     return (data || []).map((r) => r.blocked);
   };
 
-  // ---------- Discover ----------
   const loadDiscover = async () => {
     setBusy(true); setMsg("");
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -410,7 +399,6 @@ function App() {
     setCards((c) => c.filter((x) => x.id !== p.id));
   };
 
-  // ---------- Matches ----------
   const loadMatches = async () => {
     setBusy(true);
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -424,7 +412,6 @@ function App() {
     setMatchList(data || []);
   };
 
-  // ---------- Chat ----------
   const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); go("chat"); };
 
   const loadChat = async (otherId) => {
@@ -443,7 +430,6 @@ function App() {
     loadChat(chatWith.id);
   };
 
-  // ---------- Admin ----------
   const loadAdmin = async () => {
     setBusy(true); setMsg(""); setOkMsg("");
     const { data: adminData, error: adminError } = await supabase.rpc("is_admin");
@@ -465,7 +451,6 @@ function App() {
     setOkMsg("User unbanned."); loadAdmin();
   };
 
-  // ---------- View other profile (separate page /user/:id) ----------
   const loadOtherProfile = async (uid) => {
     const { data: prof } = await supabase.from("profiles")
       .select("id, name, age, city, bio, gender, avatar_url").eq("id", uid).single();
@@ -479,11 +464,8 @@ function App() {
     setViewProfileFollowers((f2 || []).map((r) => r.follower));
   };
 
-  const openUserProfile = (p) => {
-    if (p && p.id) navigate("/user/" + p.id);
-  };
+  const openUserProfile = (p) => { if (p && p.id) navigate("/user/" + p.id); };
 
-  // ---------- Stories ----------
   const loadStories = async () => {
     const { data, error } = await supabase.from("stories")
       .select("id, user_id, media_url, media_type, caption, created_at, expires_at")
@@ -573,7 +555,6 @@ function App() {
     loadStories();
   };
 
-  // ---------- Reels ----------
   const loadReels = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("reels")
@@ -664,17 +645,15 @@ function App() {
     : (<div style={{ width: size, height: size, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, marginBottom: 8 }}>💜</div>)
   );
 
-  // ---------- Nav Bar (Instagram-style: bottom on mobile, sidebar on desktop) ----------
   const navItems = [
-    { key: "home", label: "🏠 Home" },
-    { key: "discover", label: "💞 Discover" },
-    { key: "reels", label: "🎬 Reels" },
-    { key: "matches", label: "💬 Messages" },
-    { key: "notifications", label: "🔔" },
-    { key: "profile", label: "👤 Profile" },
+    { key: "home", icon: "🏠", label: "Home" },
+    { key: "discover", icon: "💞", label: "Discover" },
+    { key: "reels", icon: "🎬", label: "Reels" },
+    { key: "matches", icon: "💬", label: "Messages" },
+    { key: "notifications", icon: "🔔", label: "Notifs" },
+    { key: "profile", icon: "👤", label: "Profile" },
   ];
 
-  // ================= LOGIN / SIGNUP =================
   if (!user) {
     return (
       <div className="app">
@@ -682,7 +661,6 @@ function App() {
           <div className="heart">💗</div>
           <h1>Love Junction</h1>
           <p>{authMode === "login" ? "Welcome back ❤️" : "Create your account 💗"}</p>
-
           <div className="form">
             {authMode === "signup" && (
               <>
@@ -707,474 +685,462 @@ function App() {
     );
   }
 
-  // ================= LOGGED IN =================
   return (
     <div className="app" style={{ paddingBottom: 70 }}>
-      {/* Desktop sidebar / mobile top brand */}
-      <header className="navbar" style={{ justifyContent: "space-between" }}>
-        <h2 onClick={() => go("home")} style={{ cursor: "pointer" }}>💜 Love Junction</h2>
-        <div className="desktop-nav">
-          {navItems.map((n) => (
-            <button key={n.key} onClick={() => go(n.key)}>{n.label}</button>
-          ))}
-          {isAdmin && <button onClick={() => go("admin")}>Admin</button>}
-          <button onClick={handleLogout}>Logout</button>
-        </div>
-      </header>
+      {/* DESKTOP SIDEBAR */}
+      <aside className="sidebar">
+        <h2>💜 Love Junction</h2>
+        {navItems.map((n) => (
+          <button key={n.key} onClick={() => go(n.key)}>
+            <span style={{ fontSize: 20 }}>{n.icon}</span> {n.label}
+          </button>
+        ))}
+        {isAdmin && <button onClick={() => go("admin")}><span style={{ fontSize: 20 }}>🛡️</span> Admin</button>}
+        <button onClick={handleLogout}><span style={{ fontSize: 20 }}>🚪</span> Logout</button>
+      </aside>
 
-      {/* ---- CONTENT ---- */}
+      <div className="app-content">
+        {/* MOBILE TOP BRAND */}
+        <header className="navbar" style={{ display: "flex", justifyContent: "space-between" }}>
+          <h2 onClick={() => go("home")} style={{ cursor: "pointer" }}>💜 Love Junction</h2>
+        </header>
 
-      {/* HOME FEED */}
-      {page === "home" && (
-        <main className="hero">
-          <h1>🏠 Home Feed</h1>
-          {message}{okMessage}
+        {/* HOME */}
+        {page === "home" && (
+          <main className="hero">
+            <h1>🏠 Home Feed</h1>
+            {message}{okMessage}
 
-          {/* STORIES BAR with horizontal scroll + arrows */}
-          <div style={{ position: "relative", maxWidth: 600, margin: "0 auto 12px" }}>
-            <button
-              onClick={() => {
-                const el = document.getElementById("stories-scroll");
-                if (el) el.scrollBy({ left: -200, behavior: "smooth" });
-              }}
-              style={{ position: "absolute", left: 0, top: "30%", zIndex: 2 }}>◀</button>
-            <div id="stories-scroll" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 36px" }}>
-              <div style={{ textAlign: "center", minWidth: 72 }}>
-                <label style={{ cursor: "pointer" }}>
-                  <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, border: "3px solid #9c27b0" }}>＋</div>
-                  <input type="file" accept="image/*,video/*" style={{ display: "none" }}
-                    onChange={(e) => { setStoryFile(e.target.files[0]); }} />
-                </label>
-                <small>Your Story</small>
-              </div>
-
-              {storyFile && (
-                <div style={{ textAlign: "center", minWidth: 100 }}>
-                  <div style={{ fontSize: 12 }}>{storyFile.name.slice(0, 12)}...</div>
-                  <button onClick={uploadStory} disabled={storyUploading}>
-                    {storyUploading ? "Uploading..." : "Post Story"}
-                  </button>
+            <div style={{ position: "relative", maxWidth: 600, margin: "0 auto 12px" }}>
+              <button onClick={() => document.getElementById("stories-scroll")?.scrollBy({ left: -200, behavior: "smooth" })}
+                style={{ position: "absolute", left: 0, top: "30%", zIndex: 2 }}>◀</button>
+              <div id="stories-scroll" style={{ display: "flex", gap: 12, overflowX: "auto", padding: "12px 36px" }}>
+                <div style={{ textAlign: "center", minWidth: 72 }}>
+                  <label style={{ cursor: "pointer" }}>
+                    <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, border: "3px solid #9c27b0" }}>＋</div>
+                    <input type="file" accept="image/*,video/*" style={{ display: "none" }}
+                      onChange={(e) => setStoryFile(e.target.files[0])} />
+                  </label>
+                  <small>Your Story</small>
                 </div>
-              )}
-
-              {stories.map((g) => (
-                <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 72 }}
-                  onClick={() => openStoryViewer(g, 0)}>
-                  <div style={{ width: 64, height: 64, borderRadius: "50%", padding: 3, background: "linear-gradient(45deg,#e91e63,#9c27b0)" }}>
-                    <Avatar url={g.user.avatar_url} size={58} />
+                {storyFile && (
+                  <div style={{ textAlign: "center", minWidth: 100 }}>
+                    <div style={{ fontSize: 12 }}>{storyFile.name.slice(0, 12)}...</div>
+                    <button onClick={uploadStory} disabled={storyUploading}>
+                      {storyUploading ? "Uploading..." : "Post Story"}
+                    </button>
                   </div>
-                  <small>{g.user.id === user.id ? "You" : g.user.name?.split(" ")[0] || "User"}</small>
-                </div>
-              ))}
-            </div>
-            <button
-              onClick={() => {
-                const el = document.getElementById("stories-scroll");
-                if (el) el.scrollBy({ left: 200, behavior: "smooth" });
-              }}
-              style={{ position: "absolute", right: 0, top: "30%", zIndex: 2 }}>▶</button>
-          </div>
-
-          <div className="form">
-            <h3>Create New Post</h3>
-            <input type="text" placeholder="What's on your mind?"
-              value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
-            <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
-              {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
-              <input type="file" accept="image/*" style={{ display: "none" }}
-                onChange={(e) => setPostImage(e.target.files[0])} disabled={uploadingPost} />
-            </label>
-            <button className="start" onClick={createPost} disabled={uploadingPost}>
-              {uploadingPost ? "Please wait..." : "Share Post"}
-            </button>
-          </div>
-
-          {busy && <p>Loading feed...</p>}
-          {!busy && feedPosts.length === 0 && <p>No posts yet. Be the first to share! 💜</p>}
-
-          {feedPosts.map((p) => {
-            const liked = likedByMe.includes(p.id);
-            const count = postLikes[p.id] || 0;
-            return (
-              <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
-                  onClick={() => openUserProfile(p.profile)}>
-                  <Avatar url={p.profile?.avatar_url} size={42} />
-                  <b>{p.profile?.name || "Member"}</b>
-                </div>
-                {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
-                {p.image_url && (
-                  <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
                 )}
-                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                  <button onClick={() => toggleLike(p.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
-                  <button onClick={() => openCommentsFor(p.id)}>💬 Comment</button>
-                </div>
-                {openComments === p.id && (
-                  <div style={{ marginTop: 8, textAlign: "left" }}>
-                    {(commentsMap[p.id] || []).map((c) => (
-                      <div key={c.id} style={{ padding: "4px 0" }}>
-                        <b>{c.profile?.name || "User"}:</b> {c.body}
-                      </div>
-                    ))}
-                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      <input type="text" placeholder="Write a comment..."
-                        value={commentText} onChange={(e) => setCommentText(e.target.value)} />
-                      <button className="start" onClick={() => addComment(p.id)}>Send</button>
+                {stories.map((g) => (
+                  <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 72 }}
+                    onClick={() => openStoryViewer(g, 0)}>
+                    <div style={{ width: 64, height: 64, borderRadius: "50%", padding: 3, background: "linear-gradient(45deg,#e91e63,#9c27b0)" }}>
+                      <Avatar url={g.user.avatar_url} size={58} />
                     </div>
-                  </div>
-                )}
-                <small style={{ color: "#888" }}>{new Date(p.created_at).toLocaleString()}</small>
-              </div>
-            );
-          })}
-        </main>
-      )}
-
-      {/* REELS */}
-      {page === "reels" && (
-        <main className="hero">
-          <h1>🎬 Reels</h1>
-          {message}{okMessage}
-
-          <div className="form">
-            <h3>Upload a Reel</h3>
-            <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
-              {reelUploading ? "Uploading..." : (reelVideoFile ? "🎬 " + reelVideoFile.name : "🎬 Choose Video")}
-              <input type="file" accept="video/*" style={{ display: "none" }}
-                onChange={(e) => setReelVideoFile(e.target.files[0])} disabled={reelUploading} />
-            </label>
-            <input type="text" placeholder="Caption..." value={reelCaption}
-              onChange={(e) => setReelCaption(e.target.value)} />
-            <button className="start" onClick={uploadReel} disabled={reelUploading}>
-              {reelUploading ? "Please wait..." : "Post Reel"}
-            </button>
-          </div>
-
-          {busy && <p>Loading reels...</p>}
-          {!busy && reels.length === 0 && <p>No reels yet. Be the first to post one! 🎬</p>}
-
-          {reels.map((r) => {
-            const liked = reelLikedByMe.includes(r.id);
-            const count = reelLikes[r.id] || 0;
-            return (
-              <div key={r.id} className="post" style={{ maxWidth: 360, margin: "12px auto" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
-                  onClick={() => openUserProfile(r.profile)}>
-                  <Avatar url={r.profile?.avatar_url} size={42} />
-                  <b>{r.profile?.name || "Member"}</b>
-                </div>
-                <video src={r.video_url} controls loop playsInline
-                  style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000" }} />
-                {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
-                <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                  <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
-                  <button onClick={() => openReelComments(r.id)}>💬 Comment</button>
-                </div>
-                {reelCommentsOpen === r.id && (
-                  <div style={{ marginTop: 8, textAlign: "left" }}>
-                    {(reelCommentsMap[r.id] || []).map((c) => (
-                      <div key={c.id} style={{ padding: "4px 0" }}>
-                        <b>{c.profile?.name || "User"}:</b> {c.body}
-                      </div>
-                    ))}
-                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      <input type="text" placeholder="Write a comment..."
-                        value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} />
-                      <button className="start" onClick={() => addReelComment(r.id)}>Send</button>
-                    </div>
-                  </div>
-                )}
-                <small style={{ color: "#888" }}>{new Date(r.created_at).toLocaleString()}</small>
-              </div>
-            );
-          })}
-        </main>
-      )}
-
-      {/* STORY VIEWER */}
-      {viewingStory && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
-          background: "rgba(0,0,0,0.92)", zIndex: 1000,
-          display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
-          <div style={{ display: "flex", gap: 4, width: "90%", maxWidth: 420, marginBottom: 10 }}>
-            {viewingStory.items.map((_, i) => (
-              <div key={i} style={{ flex: 1, height: 4, borderRadius: 2,
-                background: i <= viewingStory.index ? "#fff" : "rgba(255,255,255,0.3)" }} />
-            ))}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", width: "90%", maxWidth: 420, marginBottom: 8 }}>
-            <Avatar url={viewingStory.user.avatar_url} size={38} />
-            <b>{viewingStory.user.name || "Member"}</b>
-            <span style={{ marginLeft: "auto" }}><button onClick={() => setViewingStory(null)}>✖</button></span>
-          </div>
-          <div style={{ width: "90%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {viewingStory.items[viewingStory.index].media_type === "video" ? (
-              <video src={viewingStory.items[viewingStory.index].media_url} controls autoPlay
-                style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
-            ) : (
-              <img src={viewingStory.items[viewingStory.index].media_url} alt="story"
-                style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
-            )}
-          </div>
-          {viewingStory.items[viewingStory.index].caption && (
-            <p style={{ color: "#fff", marginTop: 8 }}>{viewingStory.items[viewingStory.index].caption}</p>
-          )}
-          <div style={{ display: "flex", gap: 20, marginTop: 12 }}>
-            <button onClick={prevStory} disabled={viewingStory.index === 0}>⬅️ Prev</button>
-            <button onClick={nextStory}>Next ➡️</button>
-            {viewingStory.user.id === user.id && (
-              <button onClick={() => deleteStory(viewingStory.items[viewingStory.index].id)}>🗑 Delete</button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* DISCOVER */}
-      {page === "discover" && (
-        <main className="hero">
-          <h1>💞 Discover</h1>
-          {message}{okMessage}
-          <div className="form">
-            {busy && <p>Loading...</p>}
-            {!busy && cards.length === 0 && <p>No more profiles right now. Come back later! 🌸</p>}
-            {cards.length > 0 && (
-              <div className="post">
-                <div style={{ textAlign: "center" }}><Avatar url={cards[0].avatar_url} size={140} /></div>
-                <h3>{cards[0].name || "New member"}{cards[0].age ? ", " + cards[0].age : ""}</h3>
-                <p>📍 {cards[0].city || "City not added"}</p>
-                <p>{cards[0].bio || "No bio yet."}</p>
-                <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
-                  <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
-                  <button onClick={() => likeCard(cards[0])}>💜 Like</button>
-                  <button onClick={() => followUser(cards[0].id)}>+ Follow</button>
-                  <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
-                </div>
-              </div>
-            )}
-          </div>
-        </main>
-      )}
-
-      {/* MATCHES */}
-      {page === "matches" && (
-        <main className="hero">
-          <h1>💬 Messages</h1>
-          {message}{okMessage}
-          <div className="form">
-            {busy && <p>Loading...</p>}
-            {!busy && matchList.length === 0 && <p>No matches yet. Like some profiles in Discover! 💜</p>}
-            {matchList.map((m) => (
-              <div key={m.id} className="post">
-                <div style={{ textAlign: "center" }}><Avatar url={m.avatar_url} size={90} /></div>
-                <h3>{m.name || "Member"}{m.age ? ", " + m.age : ""}</h3>
-                <p>📍 {m.city || "City not added"}</p>
-                <button onClick={() => openChat(m)}>💬 Chat</button>
-                <button onClick={() => reportUser(m)}>🚩 Report</button>
-                <button onClick={() => blockUser(m)}>🚫 Block</button>
-              </div>
-            ))}
-          </div>
-        </main>
-      )}
-
-      {/* CHAT */}
-      {page === "chat" && (
-        <main className="hero">
-          <h1>💬 {chatWith ? chatWith.name || "Chat" : "Chat"}</h1>
-          <button className="start" onClick={() => go("matches")}>⬅️ Back to Messages</button>
-          {message}{okMessage}
-          {chatWith && (
-            <div className="form">
-              <div style={{ textAlign: "center" }}><Avatar url={chatWith.avatar_url} size={70} /></div>
-              <div className="post" style={{ maxHeight: 320, overflowY: "auto", textAlign: "left" }}>
-                {chatMsgs.length === 0 && <p>Say hi! 👋</p>}
-                {chatMsgs.map((m) => (
-                  <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "6px 0" }}>
-                    <span style={{ background: m.sender === user.id ? "#9c27b0" : "#f3e5f5", color: m.sender === user.id ? "#fff" : "#333", padding: "8px 12px", borderRadius: 14, maxWidth: "75%" }}>
-                      {m.body}
-                    </span>
+                    <small>{g.user.id === user.id ? "You" : g.user.name?.split(" ")[0] || "User"}</small>
                   </div>
                 ))}
-                <div ref={endRef} />
               </div>
-              <input type="text" placeholder="Type a message..." value={chatText}
-                onChange={(e) => setChatText(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && sendMsg()} />
-              <button className="start" onClick={sendMsg}>Send</button>
+              <button onClick={() => document.getElementById("stories-scroll")?.scrollBy({ left: 200, behavior: "smooth" })}
+                style={{ position: "absolute", right: 0, top: "30%", zIndex: 2 }}>▶</button>
             </div>
-          )}
-        </main>
-      )}
 
-      {/* PROFILE */}
-      {page === "profile" && (
-        <main className="hero">
-          <h1>@{me.name || (user.user_metadata && user.user_metadata.name) || "user"}</h1>
-          <div style={{ textAlign: "center" }}>
-            <Avatar url={me.avatar_url} size={140} />
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
-            <div><b>{myPosts.length}</b><br /><small>Posts</small></div>
-            <div><b>{followers.length}</b><br /><small>Followers</small></div>
-            <div><b>{following.length}</b><br /><small>Following</small></div>
-          </div>
-
-          <p>{me.bio || "No bio yet. Tell others about yourself!"}</p>
-
-          {!editProfile ? (
-            <button className="start" onClick={() => setEditProfile(true)}>Edit Profile</button>
-          ) : (
             <div className="form">
+              <h3>Create New Post</h3>
+              <input type="text" placeholder="What's on your mind?"
+                value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
               <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
-                {uploading ? "Uploading..." : "📷 Change Photo"}
+                {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
                 <input type="file" accept="image/*" style={{ display: "none" }}
-                  onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
+                  onChange={(e) => setPostImage(e.target.files[0])} disabled={uploadingPost} />
               </label>
-              {message}{okMessage}
-              <input type="text" placeholder="Your Name" value={me.name}
-                onChange={(e) => setMe({ ...me, name: e.target.value })} />
-              <input type="text" placeholder="Your City" value={me.city}
-                onChange={(e) => setMe({ ...me, city: e.target.value })} />
-              <select value={me.gender} onChange={(e) => setMe({ ...me, gender: e.target.value })}
-                style={{ padding: 12, borderRadius: 12 }}>
-                <option value="">Select Gender</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-              <input type="text" placeholder="Short bio" value={me.bio}
-                onChange={(e) => setMe({ ...me, bio: e.target.value })} />
-              <button className="start" onClick={saveProfile} disabled={busy}>
-                {busy ? "Saving..." : "Save Profile"}
+              <button className="start" onClick={createPost} disabled={uploadingPost}>
+                {uploadingPost ? "Please wait..." : "Share Post"}
               </button>
             </div>
-          )}
 
-          <h3 style={{ marginTop: 20 }}>My Posts</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-            {myPosts.map((p) => (
-              <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
-                {p.image_url ? (
-                  <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
-                ) : (
-                  <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </main>
-      )}
+            {busy && <p>Loading feed...</p>}
+            {!busy && feedPosts.length === 0 && <p>No posts yet. Be the first to share! 💜</p>}
 
-      {/* NOTIFICATIONS */}
-      {page === "notifications" && (
-        <main className="hero">
-          <h1>🔔 Notifications</h1>
-          {message}{okMessage}
-          <button className="start" onClick={markAllRead}>Mark all as read</button>
-          {busy && <p>Loading...</p>}
-          {!busy && notifs.length === 0 && <p>No notifications yet.</p>}
-          <div className="form">
-            {notifs.map((n) => (
-              <div key={n.id} className="post" style={{ opacity: n.is_read ? 0.6 : 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <Avatar url={n.actor?.avatar_url} size={42} />
-                  <b>{n.actor?.name || "Someone"}</b> {n.body}
+            {feedPosts.map((p) => {
+              const liked = likedByMe.includes(p.id);
+              const count = postLikes[p.id] || 0;
+              return (
+                <div key={p.id} className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
+                    onClick={() => openUserProfile(p.profile)}>
+                    <Avatar url={p.profile?.avatar_url} size={42} />
+                    <b>{p.profile?.name || "Member"}</b>
+                  </div>
+                  {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
+                  {p.image_url && (
+                    <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                  )}
+                  <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <button onClick={() => toggleLike(p.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
+                    <button onClick={() => openCommentsFor(p.id)}>💬 Comment</button>
+                  </div>
+                  {openComments === p.id && (
+                    <div style={{ marginTop: 8, textAlign: "left" }}>
+                      {(commentsMap[p.id] || []).map((c) => (
+                        <div key={c.id} style={{ padding: "4px 0" }}>
+                          <b>{c.profile?.name || "User"}:</b> {c.body}
+                        </div>
+                      ))}
+                      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                        <input type="text" placeholder="Write a comment..."
+                          value={commentText} onChange={(e) => setCommentText(e.target.value)} />
+                        <button className="start" onClick={() => addComment(p.id)}>Send</button>
+                      </div>
+                    </div>
+                  )}
+                  <small style={{ color: "#888" }}>{new Date(p.created_at).toLocaleString()}</small>
                 </div>
-                <small style={{ color: "#888" }}>{new Date(n.created_at).toLocaleString()}</small>
-              </div>
-            ))}
-          </div>
-        </main>
-      )}
+              );
+            })}
+          </main>
+        )}
 
-      {/* USER PROFILE PAGE (separate URL /user/:id) */}
-      {page === "userprofile" && viewProfile && (
-        <main className="hero">
-          <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
-          <h1>@{viewProfile.name || "user"}</h1>
-          <div style={{ textAlign: "center" }}><Avatar url={viewProfile.avatar_url} size={140} /></div>
+        {/* REELS (clean, only upload reel + feed) */}
+        {page === "reels" && (
+          <main className="hero">
+            <h1>🎬 Reels</h1>
+            {message}{okMessage}
 
-          <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
-            <div><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
-            <div><b>{viewProfileFollowers.length}</b><br /><small>Followers</small></div>
-            <div><b>{viewProfileFollowing.length}</b><br /><small>Following</small></div>
-          </div>
-
-          <p>{viewProfile.bio || "No bio yet."}</p>
-
-          {viewProfile.id !== user.id && (
-            !following.includes(viewProfile.id) ? (
-              <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
-            ) : (
-              <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
-            )
-          )}
-
-          <h3 style={{ marginTop: 20 }}>Posts</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-            {viewProfilePosts.map((p) => (
-              <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
-                {p.image_url ? (
-                  <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
-                ) : (
-                  <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </main>
-      )}
-
-      {/* ADMIN */}
-      {page === "admin" && isAdmin && (
-        <main className="hero">
-          <h1>🛡️ Admin Panel</h1>
-          {message}{okMessage}
-          {busy && <p>Loading...</p>}
-          {!busy && (
             <div className="form">
-              <h2>🚩 Reports</h2>
-              {adminReports.length === 0 && <p>No reports yet.</p>}
-              {adminReports.map((r) => (
-                <div key={r.id} className="post">
-                  <p><b>Reporter:</b> {r.reporter}</p>
-                  <p><b>Reported:</b> {r.reported}</p>
-                  <p><b>Reason:</b> {r.reason || "(none)"}</p>
+              <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
+                {reelUploading ? "Uploading..." : (reelVideoFile ? "🎬 " + reelVideoFile.name : "🎬 Choose Video")}
+                <input type="file" accept="video/*" style={{ display: "none" }}
+                  onChange={(e) => setReelVideoFile(e.target.files[0])} disabled={reelUploading} />
+              </label>
+              <input type="text" placeholder="Caption..." value={reelCaption}
+                onChange={(e) => setReelCaption(e.target.value)} />
+              <button className="start" onClick={uploadReel} disabled={reelUploading}>
+                {reelUploading ? "Please wait..." : "Post Reel"}
+              </button>
+            </div>
+
+            {busy && <p>Loading reels...</p>}
+            {!busy && reels.length === 0 && <p>No reels yet. Be the first to post one! 🎬</p>}
+
+            {reels.map((r) => {
+              const liked = reelLikedByMe.includes(r.id);
+              const count = reelLikes[r.id] || 0;
+              return (
+                <div key={r.id} className="post" style={{ maxWidth: 360, margin: "12px auto" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, cursor: "pointer" }}
+                    onClick={() => openUserProfile(r.profile)}>
+                    <Avatar url={r.profile?.avatar_url} size={42} />
+                    <b>{r.profile?.name || "Member"}</b>
+                  </div>
+                  <video src={r.video_url} controls loop playsInline
+                    style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000" }} />
+                  {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
+                  <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                    <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
+                    <button onClick={() => openReelComments(r.id)}>💬 Comment</button>
+                  </div>
+                  {reelCommentsOpen === r.id && (
+                    <div style={{ marginTop: 8, textAlign: "left" }}>
+                      {(reelCommentsMap[r.id] || []).map((c) => (
+                        <div key={c.id} style={{ padding: "4px 0" }}>
+                          <b>{c.profile?.name || "User"}:</b> {c.body}
+                        </div>
+                      ))}
+                      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                        <input type="text" placeholder="Write a comment..."
+                          value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} />
+                        <button className="start" onClick={() => addReelComment(r.id)}>Send</button>
+                      </div>
+                    </div>
+                  )}
+                  <small style={{ color: "#888" }}>{new Date(r.created_at).toLocaleString()}</small>
                 </div>
+              );
+            })}
+          </main>
+        )}
+
+        {/* STORY VIEWER */}
+        {viewingStory && (
+          <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
+            background: "rgba(0,0,0,0.92)", zIndex: 1000,
+            display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
+            <div style={{ display: "flex", gap: 4, width: "90%", maxWidth: 420, marginBottom: 10 }}>
+              {viewingStory.items.map((_, i) => (
+                <div key={i} style={{ flex: 1, height: 4, borderRadius: 2,
+                  background: i <= viewingStory.index ? "#fff" : "rgba(255,255,255,0.3)" }} />
               ))}
-              <h2>👥 Users</h2>
-              {adminUsers.map((u) => (
-                <div key={u.id} className="post">
-                  <div style={{ textAlign: "center" }}><Avatar url={u.avatar_url} size={70} /></div>
-                  <p><b>{u.name || "No name"}</b>{u.age ? ", " + u.age : ""}</p>
-                  <p>📍 {u.city || "City not added"}</p>
-                  <p>{u.bio || "No bio"}</p>
-                  <button onClick={() => banUser(u)}>🚫 Ban</button>
-                  <button onClick={() => unbanUser(u)}>✅ Unban</button>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", width: "90%", maxWidth: 420, marginBottom: 8 }}>
+              <Avatar url={viewingStory.user.avatar_url} size={38} />
+              <b>{viewingStory.user.name || "Member"}</b>
+              <span style={{ marginLeft: "auto" }}><button onClick={() => setViewingStory(null)}>✖</button></span>
+            </div>
+            <div style={{ width: "90%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {viewingStory.items[viewingStory.index].media_type === "video" ? (
+                <video src={viewingStory.items[viewingStory.index].media_url} controls autoPlay
+                  style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
+              ) : (
+                <img src={viewingStory.items[viewingStory.index].media_url} alt="story"
+                  style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
+              )}
+            </div>
+            {viewingStory.items[viewingStory.index].caption && (
+              <p style={{ color: "#fff", marginTop: 8 }}>{viewingStory.items[viewingStory.index].caption}</p>
+            )}
+            <div style={{ display: "flex", gap: 20, marginTop: 12 }}>
+              <button onClick={prevStory} disabled={viewingStory.index === 0}>⬅️ Prev</button>
+              <button onClick={nextStory}>Next ➡️</button>
+              {viewingStory.user.id === user.id && (
+                <button onClick={() => deleteStory(viewingStory.items[viewingStory.index].id)}>🗑 Delete</button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* DISCOVER */}
+        {page === "discover" && (
+          <main className="hero">
+            <h1>💞 Discover</h1>
+            {message}{okMessage}
+            <div className="form">
+              {busy && <p>Loading...</p>}
+              {!busy && cards.length === 0 && <p>No more profiles right now. Come back later! 🌸</p>}
+              {cards.length > 0 && (
+                <div className="post">
+                  <div style={{ textAlign: "center" }}><Avatar url={cards[0].avatar_url} size={140} /></div>
+                  <h3>{cards[0].name || "New member"}{cards[0].age ? ", " + cards[0].age : ""}</h3>
+                  <p>📍 {cards[0].city || "City not added"}</p>
+                  <p>{cards[0].bio || "No bio yet."}</p>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 8 }}>
+                    <button onClick={() => passCard(cards[0])}>✖️ Pass</button>
+                    <button onClick={() => likeCard(cards[0])}>💜 Like</button>
+                    <button onClick={() => followUser(cards[0].id)}>+ Follow</button>
+                    <button onClick={() => reportUser(cards[0])}>🚩 Report</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </main>
+        )}
+
+        {/* MATCHES */}
+        {page === "matches" && (
+          <main className="hero">
+            <h1>💬 Messages</h1>
+            {message}{okMessage}
+            <div className="form">
+              {busy && <p>Loading...</p>}
+              {!busy && matchList.length === 0 && <p>No matches yet. Like some profiles in Discover! 💜</p>}
+              {matchList.map((m) => (
+                <div key={m.id} className="post">
+                  <div style={{ textAlign: "center" }}><Avatar url={m.avatar_url} size={90} /></div>
+                  <h3>{m.name || "Member"}{m.age ? ", " + m.age : ""}</h3>
+                  <p>📍 {m.city || "City not added"}</p>
+                  <button onClick={() => openChat(m)}>💬 Chat</button>
+                  <button onClick={() => reportUser(m)}>🚩 Report</button>
+                  <button onClick={() => blockUser(m)}>🚫 Block</button>
                 </div>
               ))}
             </div>
-          )}
-        </main>
-      )}
+          </main>
+        )}
+
+        {/* CHAT */}
+        {page === "chat" && (
+          <main className="hero">
+            <h1>💬 {chatWith ? chatWith.name || "Chat" : "Chat"}</h1>
+            <button className="start" onClick={() => go("matches")}>⬅️ Back to Messages</button>
+            {message}{okMessage}
+            {chatWith && (
+              <div className="form">
+                <div style={{ textAlign: "center" }}><Avatar url={chatWith.avatar_url} size={70} /></div>
+                <div className="post" style={{ maxHeight: 320, overflowY: "auto", textAlign: "left" }}>
+                  {chatMsgs.length === 0 && <p>Say hi! 👋</p>}
+                  {chatMsgs.map((m) => (
+                    <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "6px 0" }}>
+                      <span style={{ background: m.sender === user.id ? "#9c27b0" : "#f3e5f5", color: m.sender === user.id ? "#fff" : "#333", padding: "8px 12px", borderRadius: 14, maxWidth: "75%" }}>
+                        {m.body}
+                      </span>
+                    </div>
+                  ))}
+                  <div ref={endRef} />
+                </div>
+                <input type="text" placeholder="Type a message..." value={chatText}
+                  onChange={(e) => setChatText(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && sendMsg()} />
+                <button className="start" onClick={sendMsg}>Send</button>
+              </div>
+            )}
+          </main>
+        )}
+
+        {/* PROFILE */}
+        {page === "profile" && (
+          <main className="hero">
+            <h1>@{me.name || (user.user_metadata && user.user_metadata.name) || "user"}</h1>
+            <div style={{ textAlign: "center" }}>
+              <Avatar url={me.avatar_url} size={140} />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
+              <div><b>{myPosts.length}</b><br /><small>Posts</small></div>
+              <div><b>{followers.length}</b><br /><small>Followers</small></div>
+              <div><b>{following.length}</b><br /><small>Following</small></div>
+            </div>
+
+            <p>{me.bio || "No bio yet. Tell others about yourself!"}</p>
+
+            {!editProfile ? (
+              <button className="start" onClick={() => setEditProfile(true)}>Edit Profile</button>
+            ) : (
+              <div className="form">
+                <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
+                  {uploading ? "Uploading..." : "📷 Change Photo"}
+                  <input type="file" accept="image/*" style={{ display: "none" }}
+                    onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
+                </label>
+                {message}{okMessage}
+                <input type="text" placeholder="Your Name" value={me.name}
+                  onChange={(e) => setMe({ ...me, name: e.target.value })} />
+                <input type="text" placeholder="Your City" value={me.city}
+                  onChange={(e) => setMe({ ...me, city: e.target.value })} />
+                <select value={me.gender} onChange={(e) => setMe({ ...me, gender: e.target.value })}
+                  style={{ padding: 12, borderRadius: 12 }}>
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+                <input type="text" placeholder="Short bio" value={me.bio}
+                  onChange={(e) => setMe({ ...me, bio: e.target.value })} />
+                <button className="start" onClick={saveProfile} disabled={busy}>
+                  {busy ? "Saving..." : "Save Profile"}
+                </button>
+              </div>
+            )}
+
+            <h3 style={{ marginTop: 20 }}>My Posts</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              {myPosts.map((p) => (
+                <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                  {p.image_url ? (
+                    <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                  ) : (
+                    <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </main>
+        )}
+
+        {/* NOTIFICATIONS */}
+        {page === "notifications" && (
+          <main className="hero">
+            <h1>🔔 Notifications</h1>
+            {message}{okMessage}
+            <button className="start" onClick={markAllRead}>Mark all as read</button>
+            {busy && <p>Loading...</p>}
+            {!busy && notifs.length === 0 && <p>No notifications yet.</p>}
+            <div className="form">
+              {notifs.map((n) => (
+                <div key={n.id} className="post" style={{ opacity: n.is_read ? 0.6 : 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <Avatar url={n.actor?.avatar_url} size={42} />
+                    <b>{n.actor?.name || "Someone"}</b> {n.body}
+                  </div>
+                  <small style={{ color: "#888" }}>{new Date(n.created_at).toLocaleString()}</small>
+                </div>
+              ))}
+            </div>
+          </main>
+        )}
+
+        {/* USER PROFILE PAGE */}
+        {page === "userprofile" && viewProfile && (
+          <main className="hero">
+            <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
+            <h1>@{viewProfile.name || "user"}</h1>
+            <div style={{ textAlign: "center" }}><Avatar url={viewProfile.avatar_url} size={140} /></div>
+
+            <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
+              <div><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
+              <div><b>{viewProfileFollowers.length}</b><br /><small>Followers</small></div>
+              <div><b>{viewProfileFollowing.length}</b><br /><small>Following</small></div>
+            </div>
+
+            <p>{viewProfile.bio || "No bio yet."}</p>
+
+            {viewProfile.id !== user.id && (
+              !following.includes(viewProfile.id) ? (
+                <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
+              ) : (
+                <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
+              )
+            )}
+
+            <h3 style={{ marginTop: 20 }}>Posts</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              {viewProfilePosts.map((p) => (
+                <div key={p.id} style={{ borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                  {p.image_url ? (
+                    <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                  ) : (
+                    <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </main>
+        )}
+
+        {/* ADMIN */}
+        {page === "admin" && isAdmin && (
+          <main className="hero">
+            <h1>🛡️ Admin Panel</h1>
+            {message}{okMessage}
+            {busy && <p>Loading...</p>}
+            {!busy && (
+              <div className="form">
+                <h2>🚩 Reports</h2>
+                {adminReports.length === 0 && <p>No reports yet.</p>}
+                {adminReports.map((r) => (
+                  <div key={r.id} className="post">
+                    <p><b>Reporter:</b> {r.reporter}</p>
+                    <p><b>Reported:</b> {r.reported}</p>
+                    <p><b>Reason:</b> {r.reason || "(none)"}</p>
+                  </div>
+                ))}
+                <h2>👥 Users</h2>
+                {adminUsers.map((u) => (
+                  <div key={u.id} className="post">
+                    <div style={{ textAlign: "center" }}><Avatar url={u.avatar_url} size={70} /></div>
+                    <p><b>{u.name || "No name"}</b>{u.age ? ", " + u.age : ""}</p>
+                    <p>📍 {u.city || "City not added"}</p>
+                    <p>{u.bio || "No bio"}</p>
+                    <button onClick={() => banUser(u)}>🚫 Ban</button>
+                    <button onClick={() => unbanUser(u)}>✅ Unban</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </main>
+        )}
+      </div>
 
       {/* MOBILE BOTTOM NAV */}
-      <nav className="mobile-bottom-nav" style={{
-        position: "fixed", bottom: 0, left: 0, right: 0,
-        background: "#fff", display: "flex", justifyContent: "space-around",
-        padding: "8px 4px", borderTop: "1px solid #eee", zIndex: 500
-      }}>
+      <nav className="mobile-nav">
         {navItems.map((n) => (
-          <button key={n.key} onClick={() => go(n.key)}
-            style={{ fontSize: 12, background: "transparent", border: "none", cursor: "pointer" }}>
-            {n.label}
+          <button key={n.key} onClick={() => go(n.key)}>
+            <span style={{ fontSize: 24 }}>{n.icon}</span>
+            <span>{n.label}</span>
           </button>
         ))}
       </nav>
 
-      <footer style={{ marginBottom: 60 }}>© 2026 Love Junction</footer>
+      <footer>© 2026 Love Junction</footer>
     </div>
   );
 }
