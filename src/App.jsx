@@ -38,6 +38,7 @@ function App() {
   const [hashtagPosts, setHashtagPosts] = useState([]);
   const [trendingTags, setTrendingTags] = useState([]);
 
+  // ===== CHAT STATES =====
   const [chatWith, setChatWith] = useState(null);
   const [chatMsgs, setChatMsgs] = useState([]);
   const [chatText, setChatText] = useState("");
@@ -47,6 +48,11 @@ function App() {
   const [chatUploading, setChatUploading] = useState(false);
   const [typing, setTyping] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [chatMeta, setChatMeta] = useState({}); // { userId: { lastMsg, time, unread } }
+
+  // ===== MODERATION =====
+  const BAD_WORDS = ["abuse", "gali", "spam", "idiot", "stupid", "fuck", "bitch", "madarchod", "behenchod"];
+  const MAX_MSG_LEN = 500;
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
@@ -144,6 +150,7 @@ function App() {
     // eslint-disable-next-line
   }, [page, user, urlUserId, urlPostId]);
 
+  // ===== CHAT POLLING + TYPING =====
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
@@ -528,6 +535,7 @@ function App() {
     setCards((c) => c.filter((x) => x.id !== p.id));
   };
 
+  // ===== UPDATED: loadMatches with last message + unread =====
   const loadMatches = async () => {
     setBusy(true);
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -535,14 +543,47 @@ function App() {
     const blockedIds = await getBlockedIds();
     const sentIds = (sent || []).map((r) => r.to_user);
     const ids = (got || []).map((r) => r.from_user).filter((id) => sentIds.includes(id) && !blockedIds.includes(id));
-    if (ids.length === 0) { setBusy(false); return setMatchList([]); }
+    if (ids.length === 0) { setBusy(false); setMatchList([]); return; }
+
     const { data } = await supabase.from("profiles").select("id, name, age, city, avatar_url").in("id", ids);
+    const list = data || [];
+    setMatchList(list);
+
+    // लास्ट मैसेज + अनरीड काउंट निकालें
+    const meta = {};
+    for (const u of list) {
+      const { data: msgs } = await supabase.from("messages")
+        .select("id, sender, body, created_at")
+        .or("and(sender.eq." + user.id + ",receiver.eq." + u.id + "),and(sender.eq." + u.id + ",receiver.eq." + user.id + ")")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      const last = msgs && msgs.length > 0 ? msgs[0] : null;
+
+      let unread = 0;
+      if (msgs) {
+        const unreadMsgs = msgs.filter((m) => m.sender === u.id);
+        if (unreadMsgs.length > 0) {
+          const { data: reads } = await supabase.from("message_reads")
+            .select("message_id").eq("reader_id", user.id)
+            .in("message_id", unreadMsgs.map((m) => m.id));
+          const readIds = (reads || []).map((r) => r.message_id);
+          unread = unreadMsgs.filter((m) => !readIds.includes(m.id)).length;
+        }
+      }
+
+      meta[u.id] = {
+        lastMsg: last ? (last.body || "📷 Photo") : "",
+        time: last ? new Date(last.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+        unread,
+      };
+    }
+    setChatMeta(meta);
     setBusy(false);
-    setMatchList(data || []);
   };
 
   const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null); setOpenMenu(null); go("chat"); };
 
+  // ===== UPDATED: loadChat + moderation =====
   const loadChat = async (otherId) => {
     const { data } = await supabase.from("messages").select("id, sender, body, image_url, created_at")
       .or("and(sender.eq." + user.id + ",receiver.eq." + otherId + "),and(sender.eq." + otherId + ",receiver.eq." + user.id + ")")
@@ -557,9 +598,16 @@ function App() {
     loadUnreadCount();
   };
 
+  const isBadWord = (text) => {
+    const lower = text.toLowerCase();
+    return BAD_WORDS.some((w) => lower.includes(w));
+  };
+
   const sendMsg = async () => {
     const text = chatText.trim();
     if (!text || !chatWith) return;
+    if (text.length > MAX_MSG_LEN) return setMsg("Message too long (max 500 chars).");
+    if (isBadWord(text)) return setMsg("Please use respectful language. 🛡️");
     setChatText(""); setMsg("");
     const { error } = await supabase.from("messages").insert({ sender: user.id, receiver: chatWith.id, body: text });
     if (error) return setMsg(error.message);
@@ -1123,7 +1171,7 @@ function App() {
           </main>
         )}
 
-        {/* REELS — Instagram style icons on right */}
+        {/* REELS */}
         {page === "reels" && (
           <main className="hero">
             <h1>🎬 Reels</h1>
@@ -1156,7 +1204,6 @@ function App() {
                       onClick={() => setFullReel(r)}
                       style={{ width: "100%", borderRadius: 12, maxHeight: 520, background: "#000", cursor: "pointer" }} />
 
-                    {/* Right side vertical icons like Instagram */}
                     <div style={{
                       position: "absolute", right: 8, bottom: 10,
                       display: "flex", flexDirection: "column", alignItems: "center", gap: 12, color: "#fff",
@@ -1267,7 +1314,7 @@ function App() {
           </div>
         )}
 
-        {/* STORY VIEWER with Like + Reply */}
+        {/* STORY VIEWER */}
         {viewingStory && (
           <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
             background: "rgba(0,0,0,0.92)", zIndex: 1000,
@@ -1313,7 +1360,6 @@ function App() {
               )}
             </div>
 
-            {/* Story Like + Reply */}
             <div style={{ width: "90%", maxWidth: 420, marginTop: 10 }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                 <button onClick={() => likeStory(viewingStory.items[viewingStory.index].id)}
@@ -1407,7 +1453,7 @@ function App() {
           </main>
         )}
 
-        {/* MESSAGES / MATCHES */}
+        {/* ===== MESSAGES / MATCHES (UPDATED) ===== */}
         {page === "matches" && (
           <main className="hero">
             <h1>💬 Messages</h1>
@@ -1415,22 +1461,37 @@ function App() {
             <div className="form">
               {busy && <p>Loading...</p>}
               {!busy && matchList.length === 0 && <p>No matches yet. Like some profiles in Discover! 💜</p>}
-              {matchList.map((m) => (
-                <div key={m.id} className="post" style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}
-                  onClick={() => openChat(m)}>
-                  <Avatar url={m.avatar_url} size={54} />
-                  <div style={{ flex: 1, textAlign: "left" }}>
-                    <b>{m.name || "Member"}{m.age ? ", " + m.age : ""}</b>
-                    <div style={{ fontSize: 12, color: "#888" }}>📍 {m.city || "City not added"}</div>
+              {matchList.map((m) => {
+                const meta = chatMeta[m.id] || {};
+                return (
+                  <div key={m.id} className="post"
+                    style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}
+                    onClick={() => openChat(m)}>
+                    <Avatar url={m.avatar_url} size={54} />
+                    <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
+                      <b>{m.name || "Member"}{m.age ? ", " + m.age : ""}</b>
+                      <div style={{ fontSize: 12, color: "#888", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {meta.lastMsg || ("📍 " + (m.city || "Say Hi 👋"))}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      {meta.time && <div style={{ fontSize: 10, color: "#aaa" }}>{meta.time}</div>}
+                      <span style={{ color: "#9c27b0", fontWeight: 700 }}>Chat ›</span>
+                      {meta.unread > 0 && (
+                        <div style={{
+                          background: "#e91e63", color: "#fff", fontSize: 10,
+                          borderRadius: 10, padding: "1px 6px", fontWeight: 700, marginTop: 4
+                        }}>{meta.unread}</div>
+                      )}
+                    </div>
                   </div>
-                  <span style={{ color: "#9c27b0", fontWeight: 700 }}>Chat ›</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </main>
         )}
 
-        {/* CHAT */}
+        {/* ===== CHAT (UPDATED with moderation + time) ===== */}
         {page === "chat" && (
           <main className="hero" style={{ position: "relative", paddingBottom: 90 }}>
             {chatWith && (
@@ -1464,15 +1525,27 @@ function App() {
                   {chatMsgs.map((m) => (
                     <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "8px 0" }}>
                       {m.image_url ? (
-                        <img src={m.image_url} alt="chat" style={{ maxWidth: "70%", borderRadius: 12 }} />
+                        <div style={{ textAlign: m.sender === user.id ? "right" : "left" }}>
+                          <img src={m.image_url} alt="chat" style={{ maxWidth: "70%", borderRadius: 12 }} />
+                          <div style={{ fontSize: 10, color: "#aaa" }}>
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </div>
+                        </div>
                       ) : (
-                        <span style={{
-                          background: m.sender === user.id ? "#9c27b0" : "#f3e5f5",
-                          color: m.sender === user.id ? "#fff" : "#333",
-                          padding: "10px 14px", borderRadius: 18, maxWidth: "75%", fontSize: 15, lineHeight: 1.4
-                        }}>
-                          {m.body}
-                        </span>
+                        <div style={{ textAlign: m.sender === user.id ? "right" : "left" }}>
+                          <span style={{
+                            display: "inline-block",
+                            background: m.sender === user.id ? "#9c27b0" : "#f3e5f5",
+                            color: m.sender === user.id ? "#fff" : "#333",
+                            padding: "10px 14px", borderRadius: 18, maxWidth: "75%", fontSize: 15, lineHeight: 1.4,
+                            wordBreak: "break-word"
+                          }}>
+                            {m.body}
+                          </span>
+                          <div style={{ fontSize: 10, color: "#aaa" }}>
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </div>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -1492,6 +1565,7 @@ function App() {
                     </span>
                   )}
                   <input type="text" placeholder="Type a message..." value={chatText}
+                    maxLength={MAX_MSG_LEN}
                     style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15 }}
                     onChange={(e) => {
                       setChatText(e.target.value);
