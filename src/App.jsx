@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag
+  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag, X
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -34,7 +34,6 @@ function App() {
   const [editProfile, setEditProfile] = useState(false);
   const [profileTab, setProfileTab] = useState("grid");
 
-  // Search + hashtag
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [hashtagPosts, setHashtagPosts] = useState([]);
@@ -95,6 +94,10 @@ function App() {
   const [reelCommentText, setReelCommentText] = useState("");
 
   const [openMenu, setOpenMenu] = useState(null);
+
+  // ---- Full screen viewer states ----
+  const [fullImage, setFullImage] = useState(null); // image url
+  const [fullReel, setFullReel] = useState(null); // reel object
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : location.pathname.startsWith("/post/") ? "postview"
@@ -160,7 +163,7 @@ function App() {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
   }, [chatMsgs]);
 
-  const go = (p) => { setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null); navigate("/" + p); };
+  const go = (p) => { setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null); setFullImage(null); setFullReel(null); navigate("/" + p); };
 
   const isAdult = (dateStr) => {
     const birth = new Date(dateStr);
@@ -620,11 +623,8 @@ function App() {
     const { count: bannedCount } = await supabase.from("profiles").select("*", { count: "exact", head: true }).eq("is_banned", true);
 
     setAdminStats({
-      users: usersCount || 0,
-      posts: postsCount || 0,
-      reels: reelsCount || 0,
-      reports: reportsCount || 0,
-      banned: bannedCount || 0
+      users: usersCount || 0, posts: postsCount || 0, reels: reelsCount || 0,
+      reports: reportsCount || 0, banned: bannedCount || 0
     });
     setBusy(false);
   };
@@ -1029,7 +1029,7 @@ function App() {
                   </div>
                   {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
                   {p.image_url && (
-                    <img src={p.image_url} alt="post" onClick={() => openPostView(p.id)}
+                    <img src={p.image_url} alt="post" onClick={() => setFullImage(p.image_url)}
                       style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />
                   )}
                   <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
@@ -1122,7 +1122,8 @@ function App() {
                     )}
                   </div>
                   <video src={r.video_url} controls loop playsInline
-                    style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000" }} />
+                    onClick={() => setFullReel(r)}
+                    style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000", cursor: "pointer" }} />
                   {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
                   <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                     <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
@@ -1147,6 +1148,29 @@ function App() {
               );
             })}
           </main>
+        )}
+
+        {/* FULL SCREEN IMAGE VIEWER */}
+        {fullImage && (
+          <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
+            background: "rgba(0,0,0,0.95)", zIndex: 2000,
+            display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <button onClick={() => setFullImage(null)}
+              style={{ position: "absolute", top: 16, right: 20, background: "transparent", border: "none", color: "#fff", fontSize: 28, cursor: "pointer" }}>✖</button>
+            <img src={fullImage} alt="full" style={{ maxWidth: "95vw", maxHeight: "95vh", objectFit: "contain" }} />
+          </div>
+        )}
+
+        {/* FULL SCREEN REEL VIEWER */}
+        {fullReel && (
+          <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
+            background: "#000", zIndex: 2000,
+            display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <button onClick={() => setFullReel(null)}
+              style={{ position: "absolute", top: 16, right: 20, background: "transparent", border: "none", color: "#fff", fontSize: 28, cursor: "pointer", zIndex: 2010 }}>✖</button>
+            <video src={fullReel.video_url} controls autoPlay loop playsInline
+              style={{ maxWidth: "100vw", maxHeight: "100vh", width: "100%", height: "100%", objectFit: "contain", background: "#000" }} />
+          </div>
         )}
 
         {/* STORY VIEWER */}
@@ -1284,21 +1308,21 @@ function App() {
           </main>
         )}
 
-        {/* CHAT */}
+        {/* CHAT — improved full width */}
         {page === "chat" && (
-          <main className="hero" style={{ position: "relative" }}>
+          <main className="hero" style={{ position: "relative", paddingBottom: 90 }}>
             {chatWith && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 500, margin: "0 auto 10px" }}>
-                <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", fontSize: 20, cursor: "pointer" }}>⬅️</button>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 700, margin: "0 auto 10px" }}>
+                <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", fontSize: 22, cursor: "pointer" }}>⬅️</button>
                 <Avatar url={chatWith.avatar_url} size={40} />
-                <b>{chatWith.name || "Chat"}</b>
+                <b style={{ fontSize: 16 }}>{chatWith.name || "Chat"}</b>
                 {typing && <span style={{ fontSize: 12, color: "#9c27b0", marginLeft: 6 }}>typing...</span>}
                 <button
                   onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")}
-                  style={{ marginLeft: "auto", background: "transparent", border: "none", fontSize: 22, cursor: "pointer" }}
+                  style={{ marginLeft: "auto", background: "transparent", border: "none", fontSize: 24, cursor: "pointer" }}
                 >⋯</button>
                 {openMenu === "chat" && (
-                  <div style={{ position: "absolute", right: 16, top: 70, background: "#fff",
+                  <div style={{ position: "absolute", right: 16, top: 60, background: "#fff",
                     borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 60 }}>
                     <button onClick={() => { reportUser(chatWith); setOpenMenu(null); }}
                       style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🚩 Report</button>
@@ -1312,15 +1336,19 @@ function App() {
             {message}{okMessage}
 
             {chatWith && (
-              <div className="form">
-                <div className="post" style={{ maxHeight: 360, overflowY: "auto", textAlign: "left" }}>
-                  {chatMsgs.length === 0 && <p>Say hi! 👋</p>}
+              <div style={{ maxWidth: 700, margin: "0 auto", background: "#fff", borderRadius: 16, padding: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
+                <div style={{ maxHeight: "60vh", overflowY: "auto", textAlign: "left", padding: "8px 4px" }}>
+                  {chatMsgs.length === 0 && <p style={{ textAlign: "center", color: "#888" }}>Say hi! 👋</p>}
                   {chatMsgs.map((m) => (
-                    <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "6px 0" }}>
+                    <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "8px 0" }}>
                       {m.image_url ? (
                         <img src={m.image_url} alt="chat" style={{ maxWidth: "70%", borderRadius: 12 }} />
                       ) : (
-                        <span style={{ background: m.sender === user.id ? "#9c27b0" : "#f3e5f5", color: m.sender === user.id ? "#fff" : "#333", padding: "8px 12px", borderRadius: 14, maxWidth: "75%" }}>
+                        <span style={{
+                          background: m.sender === user.id ? "#9c27b0" : "#f3e5f5",
+                          color: m.sender === user.id ? "#fff" : "#333",
+                          padding: "10px 14px", borderRadius: 18, maxWidth: "75%", fontSize: 15, lineHeight: 1.4
+                        }}>
                           {m.body}
                         </span>
                       )}
@@ -1329,25 +1357,27 @@ function App() {
                   <div ref={endRef} />
                 </div>
 
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, borderTop: "1px solid #eee", paddingTop: 10 }}>
                   <label style={{ cursor: "pointer" }}>
-                    <span style={{ fontSize: 22 }}>📷</span>
+                    <span style={{ fontSize: 24 }}>📷</span>
                     <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
                   </label>
                   {chatImage && (
-                    <span style={{ fontSize: 12 }}>{chatImage.name.slice(0, 12)}...
+                    <span style={{ fontSize: 12 }}>{chatImage.name.slice(0, 10)}...
                       <button onClick={sendImage} disabled={chatUploading}>
                         {chatUploading ? "..." : "Send 📤"}
                       </button>
                     </span>
                   )}
                   <input type="text" placeholder="Type a message..." value={chatText}
+                    style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15 }}
                     onChange={(e) => {
                       setChatText(e.target.value);
                       setTypingStatus(e.target.value.trim() !== "");
                     }}
                     onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
-                  <button className="start" onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
+                  <button className="start" style={{ padding: "12px 20px", borderRadius: 22 }}
+                    onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
                 </div>
               </div>
             )}
@@ -1356,7 +1386,39 @@ function App() {
 
         {/* PROFILE */}
         {page === "profile" && (
-          <main className="hero">
+          <main className="hero" style={{ position: "relative" }}>
+            {/* Top-right three dot */}
+            <div style={{ display: "flex", justifyContent: "flex-end", maxWidth: 500, margin: "0 auto" }}>
+              <button
+                onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
+                style={{ background: "transparent", border: "none", fontSize: 24, cursor: "pointer" }}
+                title="Settings"
+              >⋯</button>
+            </div>
+            {openMenu === "profile" && (
+              <div style={{
+                position: "absolute", right: 16, top: 40, background: "#fff",
+                borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 60
+              }}>
+                <button onClick={() => { setOpenMenu(null); go("settings"); }}
+                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
+                  ⚙️ Settings
+                </button>
+                <button onClick={() => { setOpenMenu(null); go("privacy"); }}
+                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
+                  🔒 Privacy Policy
+                </button>
+                <button onClick={() => { setOpenMenu(null); go("terms"); }}
+                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
+                  📜 Terms of Use
+                </button>
+                <button onClick={() => { setOpenMenu(null); handleLogout(); }}
+                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", color: "#d6336c" }}>
+                  🚪 Logout
+                </button>
+              </div>
+            )}
+
             <div style={{ display: "flex", alignItems: "center", gap: 18, maxWidth: 500, margin: "0 auto" }}>
               <div style={{ position: "relative" }}>
                 <div className="ig-profile-ring">
@@ -1559,7 +1621,8 @@ function App() {
                 </div>
                 {viewPost.caption && <p style={{ textAlign: "left" }}>{viewPost.caption}</p>}
                 {viewPost.image_url && (
-                  <img src={viewPost.image_url} alt="post" style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                  <img src={viewPost.image_url} alt="post" onClick={() => setFullImage(viewPost.image_url)}
+                    style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />
                 )}
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                   <span>❤️ {postLikes[viewPost.id] || 0}</span>
@@ -1567,6 +1630,65 @@ function App() {
                 <small style={{ color: "#888" }}>{new Date(viewPost.created_at).toLocaleString()}</small>
               </div>
             )}
+          </main>
+        )}
+
+        {/* SETTINGS */}
+        {page === "settings" && (
+          <main className="hero">
+            <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
+            <h1>⚙️ Settings</h1>
+            <div className="form" style={{ maxWidth: 500, margin: "0 auto" }}>
+              <button className="start" onClick={() => go("privacy")}>🔒 Privacy Policy</button>
+              <button className="start" onClick={() => go("terms")}>📜 Terms of Use</button>
+              <button className="start" onClick={handleLogout}>🚪 Logout</button>
+            </div>
+          </main>
+        )}
+
+        {/* PRIVACY POLICY */}
+        {page === "privacy" && (
+          <main className="hero">
+            <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
+            <h1>🔒 Privacy Policy</h1>
+            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6 }}>
+              <p><b>Last updated:</b> December 2026</p>
+              <h3>1. Information We Collect</h3>
+              <p>We collect your name, email, date of birth (to verify 18+), city, bio, profile photo, and content you post (posts, stories, reels, messages).</p>
+              <h3>2. How We Use Your Data</h3>
+              <p>Your data is used to operate Love Junction—matching, chatting, showing profiles, and improving safety. We do not sell your personal data.</p>
+              <h3>3. Data Storage</h3>
+              <p>Your data is securely stored on Supabase (PostgreSQL) with Row Level Security enabled. Only authorized users can access their own data.</p>
+              <h3>4. Your Rights (DPDP Act)</h3>
+              <p>You can view, edit, or delete your data anytime. To delete your account, contact us.</p>
+              <h3>5. Safety</h3>
+              <p>You must be 18+ to use Love Junction. Report or block any user who violates our rules.</p>
+              <h3>6. Contact</h3>
+              <p>For any privacy concerns, email us at support@lovejunction.app</p>
+            </div>
+          </main>
+        )}
+
+        {/* TERMS OF USE */}
+        {page === "terms" && (
+          <main className="hero">
+            <button className="start" onClick={() => navigate(-1)}>⬅️ Back</button>
+            <h1>📜 Terms of Use</h1>
+            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6 }}>
+              <p><b>Last updated:</b> December 2026</p>
+              <h3>1. Eligibility</h3>
+              <p>You must be 18 years or older to use Love Junction.</p>
+              <h3>2. Acceptable Use</h3>
+              <p>No harassment, hate speech, fake profiles, or explicit content. Violators will be banned.</p>
+              <h3>3. Content</h3>
+              <p>You own the content you post. By posting, you grant Love Junction a license to display it to other users.</p>
+              <h3>4. Safety</h3>
+              <p>Report inappropriate behavior. We reserve the right to remove content and suspend accounts.</p>
+              <h3>5. Limitation of Liability</h3>
+              <p>Love Junction is provided "as is". We are not responsible for interactions between users.</p>
+              <h3>6. Contact</h3>
+              <p>For questions, email support@lovejunction.app</p>
+            </div>
           </main>
         )}
 

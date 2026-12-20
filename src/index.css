@@ -243,3 +243,7 @@ footer {
 .ig-tabs button { flex: 1; background: transparent; border: none; padding: 12px 0; font-size: 22px; color: #888; cursor: pointer; border-bottom: 2px solid transparent; }
 .ig-tabs button.active { color: #e91e63; border-bottom: 2px solid #e91e63; }
 .ig-empty { text-align: center; padding: 40px 16px; color: #555; }
+/* Full-screen media */
+body {
+  overflow-x: hidden;
+}
