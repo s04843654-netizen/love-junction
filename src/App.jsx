@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag
+  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag, Bookmark
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -12,7 +12,6 @@ function App() {
 
   const match = location.pathname.match(/^\/user\/(.+)$/);
   const urlUserId = match ? match[1] : null;
-
   const postMatch = location.pathname.match(/^\/post\/(.+)$/);
   const urlPostId = postMatch ? postMatch[1] : null;
 
@@ -64,6 +63,7 @@ function App() {
   const [followers, setFollowers] = useState([]);
   const [myPosts, setMyPosts] = useState([]);
   const [myReels, setMyReels] = useState([]);
+  const [savedReels, setSavedReels] = useState([]);
 
   const [postLikes, setPostLikes] = useState({});
   const [likedByMe, setLikedByMe] = useState([]);
@@ -82,6 +82,9 @@ function App() {
   const [viewingStory, setViewingStory] = useState(null);
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyFile, setStoryFile] = useState(null);
+  const [storyLikes, setStoryLikes] = useState([]);
+  const [storyReplies, setStoryReplies] = useState([]);
+  const [storyReplyText, setStoryReplyText] = useState("");
 
   const [reels, setReels] = useState([]);
   const [reelVideoFile, setReelVideoFile] = useState(null);
@@ -92,9 +95,9 @@ function App() {
   const [reelCommentsOpen, setReelCommentsOpen] = useState(null);
   const [reelCommentsMap, setReelCommentsMap] = useState({});
   const [reelCommentText, setReelCommentText] = useState("");
+  const [savedReelIds, setSavedReelIds] = useState([]);
 
   const [openMenu, setOpenMenu] = useState(null);
-
   const [fullImage, setFullImage] = useState(null);
   const [fullReel, setFullReel] = useState(null);
 
@@ -131,7 +134,7 @@ function App() {
     if (!user) return;
     if (page === "discover") { loadDiscover(); loadTrending(); }
     if (page === "matches") loadMatches();
-    if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadFollowing(); }
+    if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadSavedReels(); loadFollowing(); }
     if (page === "admin") loadAdmin();
     if (page === "home" || page === "likes") { loadFeed(); if (page === "home") loadStories(); }
     if (page === "notifications") loadNotifs();
@@ -409,6 +412,15 @@ function App() {
     const { data } = await supabase.from("reels").select("id, video_url, caption, created_at")
       .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
     setMyReels(data || []);
+  };
+
+  const loadSavedReels = async () => {
+    const { data: links } = await supabase.from("saved_reels").select("reel_id").eq("user_id", user.id);
+    const ids = (links || []).map((l) => l.reel_id);
+    setSavedReelIds(ids);
+    if (ids.length === 0) { setSavedReels([]); return; }
+    const { data: rs } = await supabase.from("reels").select("id, video_url, caption, created_at").in("id", ids);
+    setSavedReels(rs || []);
   };
 
   // ---------- Follow / Notifs / Safety / Discover / Matches / Chat / Admin / Other profile ----------
@@ -735,6 +747,29 @@ function App() {
     setViewingStory({ user: group.user, items: group.items, index });
     setOpenMenu(null);
     recordStoryView(group.items[index].id);
+    loadStoryExtras(group.items[index].id);
+  };
+
+  const loadStoryExtras = async (storyId) => {
+    const { data: likes } = await supabase.from("story_likes").select("user_id").eq("story_id", storyId);
+    setStoryLikes((likes || []).map((l) => l.user_id));
+    const { data: replies } = await supabase.from("story_replies").select("id, user_id, body, created_at").eq("story_id", storyId);
+    setStoryReplies(replies || []);
+  };
+
+  const likeStory = async (storyId) => {
+    const already = storyLikes.includes(user.id);
+    if (already) await supabase.from("story_likes").delete().eq("story_id", storyId).eq("user_id", user.id);
+    else await supabase.from("story_likes").insert({ story_id: storyId, user_id: user.id });
+    loadStoryExtras(storyId);
+  };
+
+  const replyToStory = async (storyId) => {
+    if (!storyReplyText.trim()) return;
+    const body = storyReplyText.trim();
+    setStoryReplyText("");
+    await supabase.from("story_replies").insert({ story_id: storyId, user_id: user.id, body });
+    loadStoryExtras(storyId);
   };
 
   const recordStoryView = async (storyId) => {
@@ -747,19 +782,24 @@ function App() {
     if (nextIndex < viewingStory.items.length) {
       setViewingStory({ ...viewingStory, index: nextIndex });
       recordStoryView(viewingStory.items[nextIndex].id);
+      loadStoryExtras(viewingStory.items[nextIndex].id);
     } else {
       const currentGroupIdx = stories.findIndex((g) => g.user.id === viewingStory.user.id);
       const nextGroup = stories[currentGroupIdx + 1];
       if (nextGroup) {
         setViewingStory({ user: nextGroup.user, items: nextGroup.items, index: 0 });
         recordStoryView(nextGroup.items[0].id);
+        loadStoryExtras(nextGroup.items[0].id);
       } else setViewingStory(null);
     }
   };
 
   const prevStory = () => {
     if (!viewingStory) return;
-    if (viewingStory.index > 0) setViewingStory({ ...viewingStory, index: viewingStory.index - 1 });
+    if (viewingStory.index > 0) {
+      setViewingStory({ ...viewingStory, index: viewingStory.index - 1 });
+      loadStoryExtras(viewingStory.items[viewingStory.index - 1].id);
+    }
   };
 
   const deleteStory = async (storyId) => {
@@ -825,6 +865,24 @@ function App() {
     if (already) await supabase.from("reel_likes").delete().eq("reel_id", reelId).eq("user_id", user.id);
     else await supabase.from("reel_likes").insert({ reel_id: reelId, user_id: user.id });
     loadReels();
+  };
+
+  const toggleSaveReel = async (reelId) => {
+    const already = savedReelIds.includes(reelId);
+    if (already) await supabase.from("saved_reels").delete().eq("reel_id", reelId).eq("user_id", user.id);
+    else await supabase.from("saved_reels").insert({ reel_id: reelId, user_id: user.id });
+    loadSavedReels();
+  };
+
+  const shareReel = async (r) => {
+    const url = r.video_url;
+    if (navigator.share) {
+      try { await navigator.share({ title: "Love Junction", text: r.caption || "Check this reel!", url }); }
+      catch { /* cancelled */ }
+    } else {
+      await navigator.clipboard.writeText(url);
+      setOkMsg("Reel link copied to clipboard! 📋");
+    }
   };
 
   const openReelComments = async (reelId) => {
@@ -1090,6 +1148,7 @@ function App() {
               const liked = reelLikedByMe.includes(r.id);
               const count = reelLikes[r.id] || 0;
               const mine = r.user_id === user.id;
+              const saved = savedReelIds.includes(r.id);
               return (
                 <div key={r.id} className="post" style={{ maxWidth: 360, margin: "12px auto", position: "relative" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -1106,12 +1165,19 @@ function App() {
                     {openMenu === "reel-" + r.id && (
                       <div style={{ position: "absolute", right: 10, top: 40, background: "#fff",
                         borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 50 }}>
-                        {mine ? (
+                        {mine && (
                           <button onClick={() => { deleteReel(r.id); setOpenMenu(null); }}
                             style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", color: "#d6336c", fontWeight: 600 }}>
                             🗑️ Delete Reel
                           </button>
-                        ) : (
+                        )}
+                        <button onClick={() => { shareReel(r); setOpenMenu(null); }}
+                          style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🔗 Share</button>
+                        <button onClick={() => { toggleSaveReel(r.id); setOpenMenu(null); }}
+                          style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>
+                          {saved ? "🔖 Unsave" : "🔖 Save"}
+                        </button>
+                        {!mine && (
                           <button onClick={() => { reportUser(r.profile); setOpenMenu(null); }}
                             style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🚩 Report</button>
                         )}
@@ -1120,13 +1186,21 @@ function App() {
                       </div>
                     )}
                   </div>
-                  <video src={r.video_url} controls loop playsInline
+                  <video src={r.video_url} controls autoPlay muted loop playsInline
                     onClick={() => setFullReel(r)}
                     style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000", cursor: "pointer" }} />
+                  <div style={{ display: "flex", justifyContent: "center", marginTop: 6 }}>
+                    <button onClick={() => setFullReel(r)}
+                      style={{ background: "#9c27b0", color: "#fff", border: "none", padding: "8px 16px", borderRadius: 20, cursor: "pointer", fontWeight: 600 }}>
+                      ⛶ Full Screen
+                    </button>
+                  </div>
                   {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
                   <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                     <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
                     <button onClick={() => openReelComments(r.id)}>💬 Comment</button>
+                    <button onClick={() => shareReel(r)}>🔗 Share</button>
+                    <button onClick={() => toggleSaveReel(r.id)}>{saved ? "🔖" : "📑"}</button>
                   </div>
                   {reelCommentsOpen === r.id && (
                     <div style={{ marginTop: 8, textAlign: "left" }}>
@@ -1217,7 +1291,34 @@ function App() {
                   style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
               )}
             </div>
-            <div style={{ display: "flex", gap: 20, marginTop: 12 }}>
+
+            {/* Story like & reply */}
+            <div style={{ width: "90%", maxWidth: 420, marginTop: 8 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
+                <button onClick={() => likeStory(viewingStory.items[viewingStory.index].id)}
+                  style={{ background: "transparent", border: "none", color: storyLikes.includes(user.id) ? "#ff4081" : "#fff", fontSize: 24, cursor: "pointer" }}>
+                  {storyLikes.includes(user.id) ? "❤️" : "🤍"} {storyLikes.length > 0 && storyLikes.length}
+                </button>
+                <div style={{ flex: 1, display: "flex", gap: 6 }}>
+                  <input type="text" placeholder="Reply to story..."
+                    value={storyReplyText} onChange={(e) => setStoryReplyText(e.target.value)}
+                    style={{ flex: 1, padding: "8px 12px", borderRadius: 20, border: "none", fontSize: 14 }} />
+                  <button onClick={() => replyToStory(viewingStory.items[viewingStory.index].id)}
+                    style={{ background: "#9c27b0", color: "#fff", border: "none", padding: "8px 14px", borderRadius: 20, cursor: "pointer" }}>
+                    Reply
+                  </button>
+                </div>
+              </div>
+              {storyReplies.length > 0 && (
+                <div style={{ marginTop: 6, maxHeight: 80, overflowY: "auto", color: "#fff", fontSize: 13 }}>
+                  {storyReplies.map((r) => (
+                    <div key={r.id}><b>Reply:</b> {r.body}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", gap: 20, marginTop: 8 }}>
               <button onClick={prevStory} disabled={viewingStory.index === 0}>⬅️ Prev</button>
               <button onClick={nextStory}>Next ➡️</button>
             </div>
@@ -1386,7 +1487,6 @@ function App() {
         {/* PROFILE */}
         {page === "profile" && (
           <main className="hero" style={{ position: "relative" }}>
-            {/* Top-right three dot */}
             <div style={{ display: "flex", justifyContent: "flex-end", maxWidth: 500, margin: "0 auto", position: "relative" }}>
               <button
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
@@ -1394,7 +1494,6 @@ function App() {
                   background: "transparent", border: "none", fontSize: 30,
                   cursor: "pointer", color: "#333", padding: "4px 10px", fontWeight: 700
                 }}
-                title="Settings"
               >⋯</button>
               {openMenu === "profile" && (
                 <div style={{
@@ -1472,24 +1571,10 @@ function App() {
               </div>
             )}
 
-            <div style={{ display: "flex", gap: 16, maxWidth: 500, margin: "16px auto" }}>
-              <div style={{ textAlign: "center" }}>
-                <label style={{ cursor: "pointer" }}>
-                  <div style={{ width: 60, height: 60, borderRadius: "50%", border: "1px dashed #aaa", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>+</div>
-                  <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => setStoryFile(e.target.files[0])} />
-                </label>
-                <small>New</small>
-              </div>
-              <div style={{ textAlign: "center" }}>
-                <div style={{ width: 60, height: 60, borderRadius: "50%", background: "#fff", border: "2px solid #ddd", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26 }}>❤️</div>
-                <small>♥</small>
-              </div>
-            </div>
-
             <div className="ig-tabs">
               <button className={profileTab === "grid" ? "active" : ""} onClick={() => setProfileTab("grid")}><Grid3x3 size={22} /></button>
               <button className={profileTab === "reels" ? "active" : ""} onClick={() => setProfileTab("reels")}><Clapperboard size={22} /></button>
-              <button className={profileTab === "tagged" ? "active" : ""} onClick={() => setProfileTab("tagged")}><Tag size={22} /></button>
+              <button className={profileTab === "saved" ? "active" : ""} onClick={() => setProfileTab("saved")}><Bookmark size={22} /></button>
             </div>
 
             {profileTab === "grid" && (
@@ -1537,7 +1622,21 @@ function App() {
               </div>
             )}
 
-            {profileTab === "tagged" && (<div className="ig-empty"><h3>No Tagged Posts Yet</h3></div>)}
+            {profileTab === "saved" && (
+              <div style={{ maxWidth: 500, margin: "16px auto" }}>
+                {savedReels.length === 0 ? (
+                  <div className="ig-empty"><h3>No Saved Reels Yet</h3></div>
+                ) : (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                    {savedReels.map((r) => (
+                      <div key={r.id} style={{ borderRadius: 8, overflow: "hidden", background: "#000" }}>
+                        <video src={r.video_url} style={{ width: "100%", height: 120, objectFit: "cover" }} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </main>
         )}
 
