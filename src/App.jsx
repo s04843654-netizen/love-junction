@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag, Bookmark
+  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -1123,7 +1123,7 @@ function App() {
           </main>
         )}
 
-        {/* REELS */}
+        {/* REELS — Instagram style icons on right */}
         {page === "reels" && (
           <main className="hero">
             <h1>🎬 Reels</h1>
@@ -1150,14 +1150,55 @@ function App() {
               const mine = r.user_id === user.id;
               const saved = savedReelIds.includes(r.id);
               return (
-                <div key={r.id} className="post" style={{ maxWidth: 360, margin: "12px auto", position: "relative" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <div key={r.id} className="post" style={{ maxWidth: 420, margin: "12px auto", position: "relative" }}>
+                  <div style={{ position: "relative" }}>
+                    <video src={r.video_url} controls autoPlay muted loop playsInline
+                      onClick={() => setFullReel(r)}
+                      style={{ width: "100%", borderRadius: 12, maxHeight: 520, background: "#000", cursor: "pointer" }} />
+
+                    {/* Right side vertical icons like Instagram */}
+                    <div style={{
+                      position: "absolute", right: 8, bottom: 10,
+                      display: "flex", flexDirection: "column", alignItems: "center", gap: 12, color: "#fff",
+                      textShadow: "0 1px 4px rgba(0,0,0,0.6)"
+                    }}>
+                      <button onClick={() => toggleReelLike(r.id)}
+                        style={{ background: "transparent", border: "none", color: liked ? "#ff4081" : "#fff", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                        <Heart size={26} fill={liked ? "#ff4081" : "none"} />
+                        <span style={{ fontSize: 11 }}>{count}</span>
+                      </button>
+                      <button onClick={() => openReelComments(r.id)}
+                        style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                        <MessageCircle size={26} />
+                        <span style={{ fontSize: 11 }}>{(reelCommentsMap[r.id] || []).length}</span>
+                      </button>
+                      <button onClick={() => shareReel(r)}
+                        style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer" }}>
+                        <Share2 size={26} />
+                      </button>
+                      <button onClick={() => toggleSaveReel(r.id)}
+                        style={{ background: "transparent", border: "none", color: "#fff", cursor: "pointer" }}>
+                        <Bookmark size={26} fill={saved ? "#fff" : "none"} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
                     <div style={{ cursor: "pointer" }} onClick={() => openUserProfile(r.profile)}>
                       <Avatar url={r.profile?.avatar_url} size={42} />
                     </div>
                     <b style={{ cursor: "pointer" }} onClick={() => openUserProfile(r.profile)}>
                       {r.profile?.name || "Member"}
                     </b>
+                    {r.user_id !== user.id && (
+                      !following.includes(r.user_id) ? (
+                        <button className="ig-edit-btn" style={{ padding: "4px 10px", fontSize: 12 }}
+                          onClick={() => followUser(r.user_id)}>+ Follow</button>
+                      ) : (
+                        <button className="ig-edit-btn" style={{ padding: "4px 10px", fontSize: 12 }}
+                          onClick={() => unfollowUser(r.user_id)}>Following</button>
+                      )
+                    )}
                     <button
                       onClick={() => setOpenMenu(openMenu === "reel-" + r.id ? null : "reel-" + r.id)}
                       style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", fontSize: 22 }}
@@ -1171,12 +1212,6 @@ function App() {
                             🗑️ Delete Reel
                           </button>
                         )}
-                        <button onClick={() => { shareReel(r); setOpenMenu(null); }}
-                          style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🔗 Share</button>
-                        <button onClick={() => { toggleSaveReel(r.id); setOpenMenu(null); }}
-                          style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>
-                          {saved ? "🔖 Unsave" : "🔖 Save"}
-                        </button>
                         {!mine && (
                           <button onClick={() => { reportUser(r.profile); setOpenMenu(null); }}
                             style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🚩 Report</button>
@@ -1186,22 +1221,8 @@ function App() {
                       </div>
                     )}
                   </div>
-                  <video src={r.video_url} controls autoPlay muted loop playsInline
-                    onClick={() => setFullReel(r)}
-                    style={{ width: "100%", borderRadius: 12, maxHeight: 500, background: "#000", cursor: "pointer" }} />
-                  <div style={{ display: "flex", justifyContent: "center", marginTop: 6 }}>
-                    <button onClick={() => setFullReel(r)}
-                      style={{ background: "#9c27b0", color: "#fff", border: "none", padding: "8px 16px", borderRadius: 20, cursor: "pointer", fontWeight: 600 }}>
-                      ⛶ Full Screen
-                    </button>
-                  </div>
                   {r.caption && <p style={{ textAlign: "left" }}>{r.caption}</p>}
-                  <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                    <button onClick={() => toggleReelLike(r.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
-                    <button onClick={() => openReelComments(r.id)}>💬 Comment</button>
-                    <button onClick={() => shareReel(r)}>🔗 Share</button>
-                    <button onClick={() => toggleSaveReel(r.id)}>{saved ? "🔖" : "📑"}</button>
-                  </div>
+
                   {reelCommentsOpen === r.id && (
                     <div style={{ marginTop: 8, textAlign: "left" }}>
                       {(reelCommentsMap[r.id] || []).map((c) => (
@@ -1246,7 +1267,7 @@ function App() {
           </div>
         )}
 
-        {/* STORY VIEWER */}
+        {/* STORY VIEWER with Like + Reply */}
         {viewingStory && (
           <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
             background: "rgba(0,0,0,0.92)", zIndex: 1000,
@@ -1285,40 +1306,41 @@ function App() {
             <div style={{ width: "90%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {viewingStory.items[viewingStory.index].media_type === "video" ? (
                 <video src={viewingStory.items[viewingStory.index].media_url} controls autoPlay
-                  style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
+                  style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 12 }} />
               ) : (
                 <img src={viewingStory.items[viewingStory.index].media_url} alt="story"
-                  style={{ maxWidth: "100%", maxHeight: "70vh", borderRadius: 12 }} />
+                  style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 12 }} />
               )}
             </div>
 
-            {/* Story like & reply */}
-            <div style={{ width: "90%", maxWidth: 420, marginTop: 8 }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
+            {/* Story Like + Reply */}
+            <div style={{ width: "90%", maxWidth: 420, marginTop: 10 }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                 <button onClick={() => likeStory(viewingStory.items[viewingStory.index].id)}
-                  style={{ background: "transparent", border: "none", color: storyLikes.includes(user.id) ? "#ff4081" : "#fff", fontSize: 24, cursor: "pointer" }}>
-                  {storyLikes.includes(user.id) ? "❤️" : "🤍"} {storyLikes.length > 0 && storyLikes.length}
+                  style={{ background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
+                  <Heart size={24} fill={storyLikes.includes(user.id) ? "#ff4081" : "none"} color={storyLikes.includes(user.id) ? "#ff4081" : "#fff"} />
+                  <span style={{ color: "#fff", fontSize: 13 }}>{storyLikes.length}</span>
                 </button>
                 <div style={{ flex: 1, display: "flex", gap: 6 }}>
                   <input type="text" placeholder="Reply to story..."
                     value={storyReplyText} onChange={(e) => setStoryReplyText(e.target.value)}
-                    style={{ flex: 1, padding: "8px 12px", borderRadius: 20, border: "none", fontSize: 14 }} />
+                    style={{ flex: 1, padding: "8px 14px", borderRadius: 20, border: "none", fontSize: 14 }} />
                   <button onClick={() => replyToStory(viewingStory.items[viewingStory.index].id)}
                     style={{ background: "#9c27b0", color: "#fff", border: "none", padding: "8px 14px", borderRadius: 20, cursor: "pointer" }}>
-                    Reply
+                    Send
                   </button>
                 </div>
               </div>
               {storyReplies.length > 0 && (
-                <div style={{ marginTop: 6, maxHeight: 80, overflowY: "auto", color: "#fff", fontSize: 13 }}>
+                <div style={{ marginTop: 8, maxHeight: 70, overflowY: "auto", color: "#fff", fontSize: 13 }}>
                   {storyReplies.map((r) => (
-                    <div key={r.id}><b>Reply:</b> {r.body}</div>
+                    <div key={r.id} style={{ padding: "2px 0" }}><b>Reply:</b> {r.body}</div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div style={{ display: "flex", gap: 20, marginTop: 8 }}>
+            <div style={{ display: "flex", gap: 20, marginTop: 10 }}>
               <button onClick={prevStory} disabled={viewingStory.index === 0}>⬅️ Prev</button>
               <button onClick={nextStory}>Next ➡️</button>
             </div>
