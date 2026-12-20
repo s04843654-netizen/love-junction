@@ -1,0 +1,26 @@
+C:\Users\s0484\love-junction\src
+C:\Users\s0484\love-junction\src
+
+{
+  "name": "Love Junction",
+  "short_name": "Love Junction",
+  "description": "Connect • Chat • Match 💗",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#e91e63",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
