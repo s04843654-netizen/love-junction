@@ -234,7 +234,7 @@ footer {
   .ig-sidebar .ig-side-item:hover { background: #f3e5f5; }
   .ig-content { margin-left: 240px; }
 }
-.ig-profile-ring { width: 128px; height: 128px; border-radius: 50%; padding: 4px; background: linear-gradient(45deg, #e91e63, #9c27b0, #ff9800); display: inline-block; }
+.ig-profile-ring { width: 96px; height: 96px; border-radius: 50%; padding: 4px; background: linear-gradient(45deg, #e91e63, #9c27b0, #ff9800); display: inline-block; }
 .ig-profile-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #fff; }
 .ig-verified { color: #1d9bf0; font-size: 18px; margin-left: 6px; }
 .ig-edit-btn { display: inline-block; padding: 10px 24px; border-radius: 10px; border: 1px solid #ddd; background: #fff; font-weight: 600; cursor: pointer; margin: 6px 4px; }

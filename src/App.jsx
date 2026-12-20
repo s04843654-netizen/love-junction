@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag, X
+  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Tag
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -95,9 +95,8 @@ function App() {
 
   const [openMenu, setOpenMenu] = useState(null);
 
-  // ---- Full screen viewer states ----
-  const [fullImage, setFullImage] = useState(null); // image url
-  const [fullReel, setFullReel] = useState(null); // reel object
+  const [fullImage, setFullImage] = useState(null);
+  const [fullReel, setFullReel] = useState(null);
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : location.pathname.startsWith("/post/") ? "postview"
@@ -1308,7 +1307,7 @@ function App() {
           </main>
         )}
 
-        {/* CHAT — improved full width */}
+        {/* CHAT */}
         {page === "chat" && (
           <main className="hero" style={{ position: "relative", paddingBottom: 90 }}>
             {chatWith && (
@@ -1388,50 +1387,54 @@ function App() {
         {page === "profile" && (
           <main className="hero" style={{ position: "relative" }}>
             {/* Top-right three dot */}
-            <div style={{ display: "flex", justifyContent: "flex-end", maxWidth: 500, margin: "0 auto" }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", maxWidth: 500, margin: "0 auto", position: "relative" }}>
               <button
                 onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")}
-                style={{ background: "transparent", border: "none", fontSize: 24, cursor: "pointer" }}
+                style={{
+                  background: "transparent", border: "none", fontSize: 30,
+                  cursor: "pointer", color: "#333", padding: "4px 10px", fontWeight: 700
+                }}
                 title="Settings"
               >⋯</button>
+              {openMenu === "profile" && (
+                <div style={{
+                  position: "absolute", right: 0, top: 40, background: "#fff",
+                  borderRadius: 12, boxShadow: "0 4px 16px rgba(0,0,0,0.2)",
+                  padding: 6, zIndex: 100, minWidth: 180
+                }}>
+                  <button onClick={() => { setOpenMenu(null); go("settings"); }}
+                    style={{ background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", fontSize: 15 }}>
+                    ⚙️ Settings
+                  </button>
+                  <button onClick={() => { setOpenMenu(null); go("privacy"); }}
+                    style={{ background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", fontSize: 15 }}>
+                    🔒 Privacy Policy
+                  </button>
+                  <button onClick={() => { setOpenMenu(null); go("terms"); }}
+                    style={{ background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", fontSize: 15 }}>
+                    📜 Terms of Use
+                  </button>
+                  <button onClick={() => { setOpenMenu(null); handleLogout(); }}
+                    style={{ background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", color: "#d6336c", fontSize: 15 }}>
+                    🚪 Logout
+                  </button>
+                </div>
+              )}
             </div>
-            {openMenu === "profile" && (
-              <div style={{
-                position: "absolute", right: 16, top: 40, background: "#fff",
-                borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 60
-              }}>
-                <button onClick={() => { setOpenMenu(null); go("settings"); }}
-                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
-                  ⚙️ Settings
-                </button>
-                <button onClick={() => { setOpenMenu(null); go("privacy"); }}
-                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
-                  🔒 Privacy Policy
-                </button>
-                <button onClick={() => { setOpenMenu(null); go("terms"); }}
-                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left" }}>
-                  📜 Terms of Use
-                </button>
-                <button onClick={() => { setOpenMenu(null); handleLogout(); }}
-                  style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block", width: "100%", textAlign: "left", color: "#d6336c" }}>
-                  🚪 Logout
-                </button>
-              </div>
-            )}
 
             <div style={{ display: "flex", alignItems: "center", gap: 18, maxWidth: 500, margin: "0 auto" }}>
               <div style={{ position: "relative" }}>
                 <div className="ig-profile-ring">
-                  {me.avatar_url ? <img src={me.avatar_url} alt="avatar" /> : <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48 }}>💜</div>}
+                  {me.avatar_url ? <img src={me.avatar_url} alt="avatar" /> : <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36 }}>💜</div>}
                 </div>
-                <label style={{ position: "absolute", bottom: 6, right: 6, cursor: "pointer" }}>
-                  <div style={{ width: 30, height: 30, borderRadius: "50%", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #e91e63", color: "#e91e63", fontWeight: 700 }}>+</div>
+                <label style={{ position: "absolute", bottom: 4, right: 4, cursor: "pointer" }}>
+                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #e91e63", color: "#e91e63", fontWeight: 700 }}>+</div>
                   <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
                 </label>
               </div>
 
               <div style={{ flex: 1 }}>
-                <h2 style={{ margin: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 20 }}>
                   @{me.name || (user.user_metadata && user.user_metadata.name) || "user"}
                   <span className="ig-verified">✔</span>
                 </h2>
@@ -1572,7 +1575,7 @@ function App() {
             {viewProfile && (
               <>
                 <h1>@{viewProfile.name || "user"}</h1>
-                <div style={{ textAlign: "center" }}><Avatar url={viewProfile.avatar_url} size={140} /></div>
+                <div style={{ textAlign: "center" }}><Avatar url={viewProfile.avatar_url} size={120} /></div>
                 <div style={{ display: "flex", justifyContent: "center", gap: 24, margin: "10px 0" }}>
                   <div><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
                   <div><b>{viewProfileFollowers.length}</b><br /><small>Followers</small></div>
