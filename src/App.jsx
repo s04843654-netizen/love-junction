@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2
+  Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut, Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, Eye, MapPin
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -43,16 +43,15 @@ function App() {
   const [chatMsgs, setChatMsgs] = useState([]);
   const [chatText, setChatText] = useState("");
   const endRef = useRef(null);
-
   const [chatImage, setChatImage] = useState(null);
   const [chatUploading, setChatUploading] = useState(false);
   const [typing, setTyping] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [chatMeta, setChatMeta] = useState({}); // { userId: { lastMsg, time, unread } }
+  const [chatMeta, setChatMeta] = useState({});
 
-  // ===== MODERATION =====
-  const BAD_WORDS = ["abuse", "gali", "spam", "idiot", "stupid", "fuck", "bitch", "madarchod", "behenchod"];
-  const MAX_MSG_LEN = 500;
+  // ===== STORY & REELS STATS =====
+  const [storyStats, setStoryStats] = useState({ views: [], likes: [], replies: [] });
+  const [reelViews, setReelViews] = useState({});
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
@@ -64,6 +63,7 @@ function App() {
   const [feedPosts, setFeedPosts] = useState([]);
   const [postCaption, setPostCaption] = useState("");
   const [postImage, setPostImage] = useState(null);
+  const [postLocation, setPostLocation] = useState(""); // ✅ Location State
   const [uploadingPost, setUploadingPost] = useState(false);
   const [following, setFollowing] = useState([]);
   const [followers, setFollowers] = useState([]);
@@ -163,7 +163,7 @@ function App() {
         const fresh = new Date(data.updated_at).getTime() > Date.now() - 5000;
         setTyping(data.is_typing && fresh);
       } else setTyping(false);
-    }, 3000);
+    }, 2500);
     return () => clearInterval(timer);
     // eslint-disable-next-line
   }, [page, chatWith, user]);
@@ -311,7 +311,7 @@ function App() {
   const loadFeed = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, created_at")
+      .select("id, user_id, caption, image_url, location, created_at") // ✅ location add
       .order("created_at", { ascending: false }).limit(50);
     if (error) { setBusy(false); return setMsg(error.message); }
     const ids = [...new Set((data || []).map((p) => p.user_id))];
@@ -347,12 +347,12 @@ function App() {
       imageUrl = pub.publicUrl;
     }
     const { data: inserted, error } = await supabase.from("posts").insert({
-      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl
+      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl, location: postLocation.trim() // ✅ location save
     }).select("id").single();
     if (error) { setUploadingPost(false); return setMsg(error.message); }
     if (inserted && inserted.id) await savePostHashtags(inserted.id, postCaption);
     setUploadingPost(false);
-    setPostCaption(""); setPostImage(null);
+    setPostCaption(""); setPostImage(null); setPostLocation("");
     setOkMsg("Post shared! 🎉"); loadFeed();
   };
 
@@ -410,7 +410,7 @@ function App() {
   };
 
   const loadMyPosts = async () => {
-    const { data } = await supabase.from("posts").select("id, caption, image_url, created_at")
+    const { data } = await supabase.from("posts").select("id, caption, image_url, location, created_at")
       .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
     setMyPosts(data || []);
   };
@@ -535,7 +535,6 @@ function App() {
     setCards((c) => c.filter((x) => x.id !== p.id));
   };
 
-  // ===== UPDATED: loadMatches with last message + unread =====
   const loadMatches = async () => {
     setBusy(true);
     const { data: sent } = await supabase.from("likes").select("to_user").eq("from_user", user.id);
@@ -549,7 +548,6 @@ function App() {
     const list = data || [];
     setMatchList(list);
 
-    // लास्ट मैसेज + अनरीड काउंट निकालें
     const meta = {};
     for (const u of list) {
       const { data: msgs } = await supabase.from("messages")
@@ -583,7 +581,6 @@ function App() {
 
   const openChat = (p) => { setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null); setOpenMenu(null); go("chat"); };
 
-  // ===== UPDATED: loadChat + moderation =====
   const loadChat = async (otherId) => {
     const { data } = await supabase.from("messages").select("id, sender, body, image_url, created_at")
       .or("and(sender.eq." + user.id + ",receiver.eq." + otherId + "),and(sender.eq." + otherId + ",receiver.eq." + user.id + ")")
@@ -598,16 +595,10 @@ function App() {
     loadUnreadCount();
   };
 
-  const isBadWord = (text) => {
-    const lower = text.toLowerCase();
-    return BAD_WORDS.some((w) => lower.includes(w));
-  };
-
+  // ⚠️ गाली/फिल्टर हटा दिया गया है (जैसा आपने कहा)
   const sendMsg = async () => {
     const text = chatText.trim();
     if (!text || !chatWith) return;
-    if (text.length > MAX_MSG_LEN) return setMsg("Message too long (max 500 chars).");
-    if (isBadWord(text)) return setMsg("Please use respectful language. 🛡️");
     setChatText(""); setMsg("");
     const { error } = await supabase.from("messages").insert({ sender: user.id, receiver: chatWith.id, body: text });
     if (error) return setMsg(error.message);
@@ -720,7 +711,7 @@ function App() {
       return setMsg("Profile not found or not accessible.");
     }
     setViewProfile(prof);
-    const { data: posts } = await supabase.from("posts").select("id, caption, image_url, created_at")
+    const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at")
       .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
     setViewProfilePosts(posts || []);
     const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
@@ -735,7 +726,7 @@ function App() {
   const loadPostView = async (pid) => {
     setBusy(true); setMsg("");
     const { data: p, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, created_at").eq("id", pid).single();
+      .select("id, user_id, caption, image_url, location, created_at").eq("id", pid).single();
     if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
     const { data: prof } = await supabase.from("profiles")
       .select("id, name, avatar_url").eq("id", p.user_id).single();
@@ -798,11 +789,18 @@ function App() {
     loadStoryExtras(group.items[index].id);
   };
 
+  // ✅ Story Stats (Views + Likes + Replies)
   const loadStoryExtras = async (storyId) => {
     const { data: likes } = await supabase.from("story_likes").select("user_id").eq("story_id", storyId);
-    setStoryLikes((likes || []).map((l) => l.user_id));
     const { data: replies } = await supabase.from("story_replies").select("id, user_id, body, created_at").eq("story_id", storyId);
+    const { data: views } = await supabase.from("story_views").select("viewer_id").eq("story_id", storyId);
+    setStoryLikes((likes || []).map((l) => l.user_id));
     setStoryReplies(replies || []);
+    setStoryStats({
+      views: [...new Set((views || []).map((v) => v.viewer_id))],
+      likes: [...new Set((likes || []).map((l) => l.user_id))],
+      replies: replies || []
+    });
   };
 
   const likeStory = async (storyId) => {
@@ -857,6 +855,7 @@ function App() {
     setViewingStory(null); loadStories();
   };
 
+  // ✅ Reel views
   const loadReels = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("reels")
@@ -1081,6 +1080,9 @@ function App() {
               <h3>Create New Post</h3>
               <input type="text" placeholder="What's on your mind? Use #hashtags"
                 value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
+              {/* ✅ Location Input */}
+              <input type="text" placeholder="📍 Add location (optional)"
+                value={postLocation} onChange={(e) => setPostLocation(e.target.value)} />
               <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
                 {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
                 <input type="file" accept="image/*" style={{ display: "none" }}
@@ -1104,9 +1106,17 @@ function App() {
                     <div style={{ cursor: "pointer" }} onClick={() => openUserProfile(p.profile)}>
                       <Avatar url={p.profile?.avatar_url} size={42} />
                     </div>
-                    <b style={{ cursor: "pointer" }} onClick={() => openUserProfile(p.profile)}>
-                      {p.profile?.name || "Member"}
-                    </b>
+                    <div style={{ textAlign: "left" }}>
+                      <b style={{ cursor: "pointer", display: "block" }} onClick={() => openUserProfile(p.profile)}>
+                        {p.profile?.name || "Member"}
+                      </b>
+                      {/* ✅ Location Display */}
+                      {p.location && (
+                        <small style={{ color: "#888", display: "flex", alignItems: "center", gap: 3 }}>
+                          <MapPin size={12} /> {p.location}
+                        </small>
+                      )}
+                    </div>
                     <button
                       onClick={() => setOpenMenu(openMenu === p.id ? null : p.id)}
                       style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", fontSize: 22 }}
@@ -1314,7 +1324,7 @@ function App() {
           </div>
         )}
 
-        {/* STORY VIEWER */}
+        {/* STORY VIEWER with Stats */}
         {viewingStory && (
           <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
             background: "rgba(0,0,0,0.92)", zIndex: 1000,
@@ -1328,6 +1338,11 @@ function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", width: "90%", maxWidth: 420, marginBottom: 8 }}>
               <Avatar url={viewingStory.user.avatar_url} size={38} />
               <b>{viewingStory.user.name || "Member"}</b>
+              {viewingStory.user.id === user.id && (
+                <span style={{ fontSize: 12, color: "#ddd", marginLeft: 6 }}>
+                  👁️ {storyStats.views.length} | ❤️ {storyStats.likes.length}
+                </span>
+              )}
               <span style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
                 {viewingStory.user.id === user.id && (
                   <>
@@ -1453,7 +1468,7 @@ function App() {
           </main>
         )}
 
-        {/* ===== MESSAGES / MATCHES (UPDATED) ===== */}
+        {/* MESSAGES / MATCHES */}
         {page === "matches" && (
           <main className="hero">
             <h1>💬 Messages</h1>
@@ -1491,11 +1506,15 @@ function App() {
           </main>
         )}
 
-        {/* ===== CHAT (UPDATED with moderation + time) ===== */}
+        {/* ===== CHAT (FULL SCREEN + FIXED BUBBLE) ===== */}
         {page === "chat" && (
-          <main className="hero" style={{ position: "relative", paddingBottom: 90 }}>
+          <main className="hero" style={{
+            position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+            background: "#fff", zIndex: 999,
+            display: "flex", flexDirection: "column", padding: 0, maxWidth: "100%"
+          }}>
             {chatWith && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 700, margin: "0 auto 10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid #eee", background: "#fff" }}>
                 <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", fontSize: 22, cursor: "pointer" }}>⬅️</button>
                 <Avatar url={chatWith.avatar_url} size={40} />
                 <b style={{ fontSize: 16 }}>{chatWith.name || "Chat"}</b>
@@ -1506,43 +1525,49 @@ function App() {
                 >⋯</button>
                 {openMenu === "chat" && (
                   <div style={{ position: "absolute", right: 16, top: 60, background: "#fff",
-                    borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 60 }}>
+                    borderRadius: 10, boxShadow: "0 2px 10px rgba(0,0,0,0.15)", padding: 6, zIndex: 1000 }}>
                     <button onClick={() => { reportUser(chatWith); setOpenMenu(null); }}
-                      style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🚩 Report</button>
+                      style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block" }}>🚩 Report</button>
                     <button onClick={() => { blockUser(chatWith); setOpenMenu(null); }}
-                      style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer" }}>🚫 Block</button>
+                      style={{ background: "transparent", border: "none", padding: "8px 14px", cursor: "pointer", display: "block" }}>🚫 Block</button>
                   </div>
                 )}
               </div>
             )}
 
-            {message}{okMessage}
+            {message && <div style={{ padding: "0 16px" }}>{message}</div>}
 
             {chatWith && (
-              <div style={{ maxWidth: 700, margin: "0 auto", background: "#fff", borderRadius: 16, padding: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-                <div style={{ maxHeight: "60vh", overflowY: "auto", textAlign: "left", padding: "8px 4px" }}>
+              <>
+                <div style={{ flex: 1, overflowY: "auto", padding: "16px", background: "#fafafa" }}>
                   {chatMsgs.length === 0 && <p style={{ textAlign: "center", color: "#888" }}>Say hi! 👋</p>}
                   {chatMsgs.map((m) => (
                     <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "8px 0" }}>
                       {m.image_url ? (
-                        <div style={{ textAlign: m.sender === user.id ? "right" : "left" }}>
-                          <img src={m.image_url} alt="chat" style={{ maxWidth: "70%", borderRadius: 12 }} />
-                          <div style={{ fontSize: 10, color: "#aaa" }}>
+                        <div style={{ textAlign: m.sender === user.id ? "right" : "left", maxWidth: "75%" }}>
+                          <img src={m.image_url} alt="chat" style={{ width: "100%", borderRadius: 12 }} />
+                          <div style={{ fontSize: 10, color: "#aaa", marginTop: 2 }}>
                             {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </div>
                         </div>
                       ) : (
-                        <div style={{ textAlign: m.sender === user.id ? "right" : "left" }}>
+                        <div style={{
+                          textAlign: m.sender === user.id ? "right" : "left",
+                          maxWidth: "78%"
+                        }}>
                           <span style={{
                             display: "inline-block",
-                            background: m.sender === user.id ? "#9c27b0" : "#f3e5f5",
+                            background: m.sender === user.id ? "#9c27b0" : "#eee",
                             color: m.sender === user.id ? "#fff" : "#333",
-                            padding: "10px 14px", borderRadius: 18, maxWidth: "75%", fontSize: 15, lineHeight: 1.4,
-                            wordBreak: "break-word"
+                            padding: "10px 14px", borderRadius: 18,
+                            fontSize: 15, lineHeight: 1.4,
+                            wordBreak: "normal",
+                            whiteSpace: "pre-wrap",
+                            textAlign: "left"
                           }}>
                             {m.body}
                           </span>
-                          <div style={{ fontSize: 10, color: "#aaa" }}>
+                          <div style={{ fontSize: 10, color: "#aaa", marginTop: 2 }}>
                             {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </div>
                         </div>
@@ -1552,30 +1577,29 @@ function App() {
                   <div ref={endRef} />
                 </div>
 
-                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, borderTop: "1px solid #eee", paddingTop: 10 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid #eee", background: "#fff" }}>
                   <label style={{ cursor: "pointer" }}>
                     <span style={{ fontSize: 24 }}>📷</span>
                     <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
                   </label>
                   {chatImage && (
-                    <span style={{ fontSize: 12 }}>{chatImage.name.slice(0, 10)}...
+                    <span style={{ fontSize: 12 }}>
                       <button onClick={sendImage} disabled={chatUploading}>
                         {chatUploading ? "..." : "Send 📤"}
                       </button>
                     </span>
                   )}
                   <input type="text" placeholder="Type a message..." value={chatText}
-                    maxLength={MAX_MSG_LEN}
-                    style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15 }}
+                    style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15, outline: "none" }}
                     onChange={(e) => {
                       setChatText(e.target.value);
                       setTypingStatus(e.target.value.trim() !== "");
                     }}
                     onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
-                  <button className="start" style={{ padding: "12px 20px", borderRadius: 22 }}
+                  <button className="start" style={{ padding: "10px 18px", borderRadius: 22 }}
                     onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
                 </div>
-              </div>
+              </>
             )}
           </main>
         )}
@@ -1784,7 +1808,8 @@ function App() {
                     ) : (
                       <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
                     )}
-                    <button className="start" onClick={() => { setChatWith(viewProfile); setChatMsgs([]); setChatText(""); navigate("/chat"); }}>💬 Chat</button>
+                    {/* ✅ Chat button fixed */}
+                    <button className="start" onClick={() => openChat(viewProfile)}>💬 Chat</button>
                   </div>
                 )}
                 <h3 style={{ marginTop: 20 }}>Posts</h3>
