@@ -2156,7 +2156,7 @@ function App() {
           </main>
         )}
 
-        {/* SETTINGS PAGE */}
+     {/* SETTINGS PAGE */}
 {page === "settings" && (
   <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -2169,8 +2169,10 @@ function App() {
     <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
     <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}>
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/privacy_security")}
+    >
       <Settings size={22} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
@@ -2180,8 +2182,10 @@ function App() {
     </div>
 
     <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => { setProfileTab("saved"); navigate("/profile"); }}>
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => { setProfileTab("saved"); navigate("/profile"); }}
+    >
       <Bookmark size={22} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
@@ -2189,8 +2193,11 @@ function App() {
       </div>
       <ChevronRight size={18} color="#737373" />
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/likes")}>
+
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/likes")}
+    >
       <Bell size={22} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
@@ -2198,30 +2205,41 @@ function App() {
       </div>
       <ChevronRight size={18} color="#737373" />
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}>
+
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/privacy_security")}
+    >
       <ShieldCheck size={22} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA</div>
+        <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
       </div>
       <ChevronRight size={18} color="#737373" />
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy")}>
+
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/privacy")}
+    >
       <Lock size={22} />
       <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
       <ChevronRight size={18} color="#737373" />
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/terms")}>
+
+    <div
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/terms")}
+    >
       <FileText size={22} />
       <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
       <ChevronRight size={18} color="#737373" />
     </div>
 
     <div style={{ marginTop: 18 }}>
-      <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>Log out</button>
+      <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>
+        Log out
+      </button>
     </div>
   </main>
 )}
