@@ -2133,7 +2133,7 @@ function App() {
 
     <div
       style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => { navigate("/profile"); setProfileTab("saved"); }}
+      onClick={() =>  navigate("/profile")}
     >
       <Bookmark size={22} />
       <div style={{ flex: 1 }}>
