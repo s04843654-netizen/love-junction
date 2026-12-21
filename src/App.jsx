@@ -5,8 +5,8 @@ import {
   Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play,
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
   Pencil, Check, Eye, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
-  Globe, Users, Star, Sliders, Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy,
-  Mic, Filter, Sticker, Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download
+  Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
+  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -58,15 +58,14 @@ const backBtnStyle = {
   display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, color: "#111", padding: 4
 };
 
-// Music Library for Editor
 const MUSIC_TRACKS = [
-  { id: 1, title: "Parichay", artist: "Amanraj Gill, Gauhar Dhillon", duration: "2:45", url: "" },
-  { id: 2, title: "Das Mereya Dilbara", artist: "Janav Ali", duration: "2:23", url: "" },
-  { id: 3, title: "Kya Baat Hai", artist: "Bintu Pabra, Manisha Sharma", duration: "3:10", url: "" },
-  { id: 4, title: "Teri Nazron K Sadqay", artist: "Zuhaib Sheikh", duration: "2:53", url: "" },
-  { id: 5, title: "Tu Mil Jaaye", artist: "Sachin-Jigar, Arijit Singh", duration: "3:20", url: "" },
-  { id: 6, title: "Seet Lehar", artist: "Shiva Choudhary, Filmy, Riyaazi", duration: "2:58", url: "" },
-  { id: 7, title: "Original audio", artist: "jani_is_liv", duration: "0:43", url: "" },
+  { id: 1, title: "Parichay", artist: "Amanraj Gill, Gauhar Dhillon", duration: "2:45" },
+  { id: 2, title: "Das Mereya Dilbara", artist: "Janav Ali", duration: "2:23" },
+  { id: 3, title: "Kya Baat Hai", artist: "Bintu Pabra, Manisha Sharma", duration: "3:10" },
+  { id: 4, title: "Teri Nazron K Sadqay", artist: "Zuhaib Sheikh", duration: "2:53" },
+  { id: 5, title: "Tu Mil Jaaye", artist: "Sachin-Jigar, Arijit Singh", duration: "3:20" },
+  { id: 6, title: "Seet Lehar", artist: "Shiva Choudhary, Filmy, Riyaazi", duration: "2:58" },
+  { id: 7, title: "Original audio", artist: "jani_is_liv", duration: "0:43" },
 ];
 
 const VIDEO_FILTERS = [
@@ -112,8 +111,7 @@ function App() {
   const [matchList, setMatchList] = useState([]);
   const [me, setMe] = useState({
     name: "", username: "", display_name: "", city: "", bio: "",
-    gender: "", avatar_url: "", is_banned: false, is_private: false,
-    note_text: ""
+    gender: "", avatar_url: "", is_banned: false, is_private: false, note_text: ""
   });
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
@@ -196,12 +194,10 @@ function App() {
   const [postLocation, setPostLocation] = useState("");
   const [uploadingPost, setUploadingPost] = useState(false);
 
-  // Notes Modal (Messages page)
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [notesList, setNotesList] = useState([]);
 
-  // Video Editor
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorFile, setEditorFile] = useState(null);
   const [editorUrl, setEditorUrl] = useState("");
@@ -220,7 +216,6 @@ function App() {
   const [musicSearch, setMusicSearch] = useState("");
   const editorVideoRef = useRef(null);
 
-  // Permissions & Privacy Security
   const [permissionsModal, setPermissionsModal] = useState(false);
   const [appPermissions, setAppPermissions] = useState({
     camera: false, photos: true, microphone: false, notifications: true
@@ -230,17 +225,16 @@ function App() {
   const [msgControl, setMsgControl] = useState("Everyone");
   const [commentControl, setCommentControl] = useState("Everyone");
   const [shareModalData, setShareModalData] = useState(null);
-  const [settingsSub, setSettingsSub] = useState(null);
 
   const [openMenu, setOpenMenu] = useState(null);
   const [fullImage, setFullImage] = useState(null);
   const lastTapRef = useRef({});
 
+  const rawPath = location.pathname.replace(/^\//, "").split("/")[0];
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : location.pathname.startsWith("/post/") ? "postview"
-    : (location.pathname.replace("/", "") || "auth");
+    : (rawPath || "auth");
 
-  // Auto-hide okMsg / msg after 4 sec
   useEffect(() => {
     if (!okMsg && !msg) return;
     const t = setTimeout(() => { setOkMsg(""); setMsg(""); }, 4000);
@@ -306,7 +300,7 @@ function App() {
     const ping = async () => {
       await supabase.from("typing_status").upsert({
         user_id: user.id, chat_with: "online", is_typing: false, updated_at: new Date().toISOString()
-      }, { onConflict: "user_id,chat_with" });
+      }, { onConflict: "user_id,chat_with" }).catch(() => {});
     };
     ping();
     const t = setInterval(ping, 60000);
@@ -336,7 +330,7 @@ function App() {
 
   const go = (p) => {
     setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null);
-    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false); setSettingsSub(null);
+    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false);
     navigate("/" + p);
   };
 
@@ -349,7 +343,6 @@ function App() {
     return age >= 18;
   };
 
-  // Auth with OTP
   const handleSignup = async () => {
     if (!name.trim()) return setMsg("Please enter your full name.");
     if (!dob) return setMsg("Please enter your date of birth.");
@@ -378,9 +371,7 @@ function App() {
       return setMsg("Invalid OTP code. Please check and try again.");
     }
     setBusy(true); setMsg("");
-    try {
-      await supabase.auth.verifyOtp({ email: email.trim(), token: otpCode.trim(), type: "signup" });
-    } catch {}
+    try { await supabase.auth.verifyOtp({ email: email.trim(), token: otpCode.trim(), type: "signup" }); } catch {}
     setBusy(false);
     setOtpStage(false);
     setPendingSignup(null);
@@ -405,7 +396,6 @@ function App() {
     go("auth");
   };
 
-  // Profile
   const loadProfile = async () => {
     const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
     if (data) setMe({
@@ -464,7 +454,6 @@ function App() {
     setOkMsg(val ? "Your account is now Private." : "Your account is now Public.");
   };
 
-  // Permissions
   const requestCameraPermission = async () => {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -491,7 +480,6 @@ function App() {
     }
   };
 
-  // Share
   const shareProfileLink = async (uid) => {
     const url = window.location.origin + "/user/" + uid;
     if (navigator.share) {
@@ -516,7 +504,6 @@ function App() {
     setShareModalData({ title: "Share Reel", url });
   };
 
-  // Hashtags & Search
   const extractHashtags = (text) => {
     const tags = (text || "").match(/#[a-zA-Z0-9_]+/g) || [];
     return [...new Set(tags.map((t) => t.slice(1).toLowerCase()))];
@@ -617,15 +604,12 @@ function App() {
     let query = supabase.from("posts")
       .select("id, user_id, caption, image_url, location, created_at, views, post_type")
       .order("created_at", { ascending: false });
-
     const from = reset ? 0 : feedPosts.length;
     const { data, error } = await query.range(from, from + 19);
     if (error) { setBusy(false); setFeedLoadingMore(false); return setMsg(error.message); }
-
     if (reset) setFeedPosts(data || []);
     else setFeedPosts((old) => [...old, ...(data || [])]);
     setFeedHasMore((data || []).length === 20);
-
     const ids = [...new Set((data || []).map((p) => p.user_id))];
     let profilesMap = {};
     if (ids.length > 0) {
@@ -648,7 +632,6 @@ function App() {
     setBusy(false); setFeedLoadingMore(false);
   };
 
-  // Notes (Messages page)
   const loadNotes = async () => {
     if (!user) return;
     const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
@@ -673,24 +656,14 @@ function App() {
     loadNotes();
   };
 
-  // Create & Editor
   const handleCreateMediaSelected = (file, targetTab) => {
     if (!file) return;
     if (file.type.startsWith("video/")) {
       const url = URL.createObjectURL(file);
-      setEditorFile(file);
-      setEditorUrl(url);
-      setEditorTime(0);
-      setEditorPlaying(true);
-      setEditorFilter("Normal");
-      setEditorEffect("No effect");
-      setEditorCaption("");
-      setEditorMusic("");
-      setEditorTextOverlay("");
-      setEditorTool(null);
-      setEditorOpen(true);
-      setCreateSheetOpen(false);
-      setNewPostModal(null);
+      setEditorFile(file); setEditorUrl(url); setEditorTime(0); setEditorPlaying(true);
+      setEditorFilter("Normal"); setEditorEffect("No effect"); setEditorCaption("");
+      setEditorMusic(""); setEditorTextOverlay(""); setEditorTool(null);
+      setEditorOpen(true); setCreateSheetOpen(false); setNewPostModal(null);
     } else {
       const url = URL.createObjectURL(file);
       setNewPostModal((prev) => ({ ...(prev || { tab: targetTab || "POST", step: 1 }), file, previewUrl: url, step: 2 }));
@@ -784,9 +757,7 @@ function App() {
       await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
       const post = feedPosts.find((p) => p.id === postId);
       if (post && post.user_id !== user.id) {
-        await supabase.from("notifications").insert({
-          user_id: post.user_id, actor_id: user.id, type: "like", post_id: postId, body: "liked your post"
-        });
+        await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "like", post_id: postId, body: "liked your post" });
       }
     }
     loadFeed(true);
@@ -824,9 +795,7 @@ function App() {
     if (error) return setMsg(error.message);
     const post = feedPosts.find((p) => p.id === postId);
     if (post && post.user_id !== user.id) {
-      await supabase.from("notifications").insert({
-        user_id: post.user_id, actor_id: user.id, type: "comment", post_id: postId, body: "commented: " + body
-      });
+      await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "comment", post_id: postId, body: "commented: " + body });
     }
     openCommentsFor(postId);
   };
@@ -852,7 +821,6 @@ function App() {
     setSavedReels(rs || []);
   };
 
-  // Follow/Online
   const computeOnline = async (ids) => {
     if (!ids || ids.length === 0) { setOnlineIds([]); return; }
     const { data } = await supabase.from("typing_status")
@@ -891,7 +859,6 @@ function App() {
     setFollowListData(data || []);
   };
 
-  // Notifications
   const loadNotifs = async () => {
     setBusy(true);
     const { data } = await supabase.from("notifications").select("id, actor_id, type, post_id, body, is_read, created_at")
@@ -966,7 +933,6 @@ function App() {
     setSearchResults(data || []);
   };
 
-  // Messages
   const loadMatches = async () => {
     setBusy(true);
     await loadFollowing();
@@ -1066,7 +1032,7 @@ function App() {
     if (!chatWith) return;
     await supabase.from("typing_status").upsert({
       user_id: user.id, chat_with: chatWith.id, is_typing: isTyping, updated_at: new Date().toISOString()
-    }, { onConflict: "user_id,chat_with" });
+    }, { onConflict: "user_id,chat_with" }).catch(() => {});
   };
 
   const loadUnreadCount = async () => {
@@ -1077,7 +1043,6 @@ function App() {
     setUnreadCount(msgs.filter((m) => !readIds.includes(m.id)).length);
   };
 
-  // Admin
   const logAdminAction = async (action, targetType, targetId, details) => {
     await supabase.from("admin_audit_logs").insert({ admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details }).catch(() => {});
   };
@@ -1178,7 +1143,6 @@ function App() {
 
   const openPostView = (postId) => navigate("/post/" + postId);
 
-  // Stories
   const loadStories = async () => {
     const { data, error } = await supabase.from("stories")
       .select("id, user_id, media_url, media_type, caption, created_at, expires_at")
@@ -1274,7 +1238,6 @@ function App() {
     setViewingStory(null); loadStories();
   };
 
-  // Reels
   const loadReels = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("reels")
@@ -1355,7 +1318,6 @@ function App() {
     { key: "profile", label: "Profile", Icon: User },
   ];
 
-  // Auth / OTP UI
   if (!user || otpStage) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#fafafa", padding: 16 }}>
@@ -1440,7 +1402,6 @@ function App() {
           </div>
         )}
 
-        {/* HOME PAGE (Clean Instagram Style - No AI Tabs, No Create Box) */}
         {page === "home" && (
           <main className="hero">
             {message}{okMessage}
@@ -1559,7 +1520,6 @@ function App() {
           </main>
         )}
 
-        {/* NOTIFICATIONS / ACTIVITY PAGE */}
         {page === "likes" && (
           <main className="hero" style={{ maxWidth: 600, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -1601,7 +1561,6 @@ function App() {
           </main>
         )}
 
-        {/* REELS */}
         {page === "reels" && (
           <div style={{ position: "fixed", inset: 0, background: "#000", zIndex: 500 }}>
             <ReelsFullScreen
@@ -1619,7 +1578,6 @@ function App() {
           </div>
         )}
 
-        {/* FULL IMAGE VIEWER */}
         {fullImage && (
           <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", background: "rgba(0,0,0,0.95)", zIndex: 3000, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setFullImage(null)}>
             <button onClick={() => setFullImage(null)} style={{ position: "absolute", top: 16, right: 20, background: "transparent", border: "none", color: "#fff" }}>
@@ -1629,7 +1587,6 @@ function App() {
           </div>
         )}
 
-        {/* STORY VIEWER */}
         {viewingStory && (
           <StoryViewer
             viewingStory={viewingStory} user={user} storyStats={storyStats}
@@ -1640,7 +1597,6 @@ function App() {
           />
         )}
 
-        {/* DISCOVER / SEARCH */}
         {page === "discover" && (
           <main className="hero">
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -1691,7 +1647,6 @@ function App() {
           </main>
         )}
 
-        {/* MESSAGES INBOX WITH WORKING NOTES (No Map Icon) */}
         {page === "matches" && (
           <main className="hero" style={{ maxWidth: 600, paddingTop: 8, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -1704,7 +1659,6 @@ function App() {
             <input type="text" placeholder="Search messages" style={{ marginBottom: 14 }} />
             {message}{okMessage}
 
-            {/* Notes Row (Functional) */}
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 0 14px" }}>
               <div style={{ textAlign: "center", minWidth: 74 }}>
                 <div onClick={() => { setNoteDraft(me.note_text || ""); setNoteModalOpen(true); }} style={{ cursor: "pointer" }}>
@@ -1776,7 +1730,6 @@ function App() {
           </main>
         )}
 
-        {/* CHAT */}
         {page === "chat" && chatWith && (
           <main style={{ position: "fixed", inset: 0, background: "#fff", zIndex: 600, display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid #efefef" }}>
@@ -1832,7 +1785,7 @@ function App() {
                         </span>
                         <div style={{ fontSize: 10, color: "#8e8e8e", marginTop: 2, display: "flex", alignItems: "center", gap: 4, justifyContent: isMine ? "flex-end" : "flex-start" }}>
                           <span>{timeAgo(m.created_at)}</span>
-                          {isMine && (isRead ? <CheckCheck size={14} color="#0095f6" /> : <CheckCheck size={14} color="#8e8e8e" />)}
+                          {isMine && (isRead ? <CheckCheck size={14} color="#0095f6" /> : <Check size={14} color="#8e8e8e" />)}
                         </div>
                       </div>
                     )}
@@ -1858,7 +1811,6 @@ function App() {
           </main>
         )}
 
-        {/* PROFILE PAGE */}
         {page === "profile" && (
           <main className="hero" style={{ maxWidth: 935, position: "relative" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -1875,10 +1827,10 @@ function App() {
               </div>
               {openMenu === "profile" && (
                 <div style={{ position: "absolute", right: 10, top: 36, background: "#fff", borderRadius: 12, boxShadow: "0 4px 16px rgba(0,0,0,0.2)", padding: 6, zIndex: 100, minWidth: 210 }}>
-                  <button onClick={() => { setOpenMenu(null); go("settings"); }} style={menuBtnStyle}><Settings size={18} /> Settings and activity</button>
-                  <button onClick={() => { setOpenMenu(null); go("privacy_security"); }} style={menuBtnStyle}><ShieldCheck size={18} /> Privacy & Security</button>
-                  <button onClick={() => { setOpenMenu(null); go("privacy"); }} style={menuBtnStyle}><Lock size={18} /> Privacy Policy</button>
-                  <button onClick={() => { setOpenMenu(null); go("terms"); }} style={menuBtnStyle}><FileText size={18} /> Terms of Use</button>
+                  <button onClick={() => { setOpenMenu(null); setMsg(""); setOkMsg(""); navigate("/settings"); }} style={menuBtnStyle}><Settings size={18} /> Settings and activity</button>
+                  <button onClick={() => { setOpenMenu(null); navigate("/privacy_security"); }} style={menuBtnStyle}><ShieldCheck size={18} /> Privacy & Security</button>
+                  <button onClick={() => { setOpenMenu(null); navigate("/privacy"); }} style={menuBtnStyle}><Lock size={18} /> Privacy Policy</button>
+                  <button onClick={() => { setOpenMenu(null); navigate("/terms"); }} style={menuBtnStyle}><FileText size={18} /> Terms of Use</button>
                   <button onClick={() => { setOpenMenu(null); handleLogout(); }} style={{ ...menuBtnStyle, color: "#ed4956" }}><LogOut size={18} /> Log out</button>
                 </div>
               )}
@@ -2040,11 +1992,10 @@ function App() {
           </main>
         )}
 
-        {/* OTHER USER PROFILE */}
         {page === "userprofile" && (
           <main className="hero" style={{ maxWidth: 935, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
+              <button onClick={() => navigate("/home")} style={backBtnStyle}><ArrowLeft size={22} /></button>
               <b style={{ fontSize: 18 }}>{viewProfile?.username || "Profile"}</b>
             </div>
             {busy && <p>Loading...</p>}
@@ -2114,7 +2065,6 @@ function App() {
           </main>
         )}
 
-        {/* POST VIEW */}
         {page === "postview" && (
           <main className="hero" style={{ maxWidth: 600, textAlign: "left" }}>
             <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
@@ -2156,97 +2106,72 @@ function App() {
           </main>
         )}
 
-     {/* SETTINGS PAGE */}
-{page === "settings" && (
-  <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-      <button onClick={() => navigate("/profile")} style={backBtnStyle}>
-        <ArrowLeft size={22} /> Back
-      </button>
-      <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
-    </div>
+        {page === "settings" && (
+          <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <button onClick={() => navigate("/profile")} style={backBtnStyle}>
+                <ArrowLeft size={22} /> Back
+              </button>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
+            </div>
 
-    <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
+            <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
-    <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}
-    >
-      <Settings size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Password, security, personal details</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => navigate("/privacy_security")}>
+              <Settings size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Password, security, personal details</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => { setProfileTab("saved"); navigate("/profile"); }}
-    >
-      <Bookmark size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => { setProfileTab("saved"); navigate("/profile"); }}>
+              <Bookmark size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => navigate("/likes")}>
+              <Bell size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => navigate("/privacy_security")}>
+              <ShieldCheck size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => navigate("/privacy")}>
+              <Lock size={22} />
+              <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => navigate("/terms")}>
+              <FileText size={22} />
+              <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/likes")}
-    >
-      <Bell size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div style={{ marginTop: 18 }}>
+              <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>Log out</button>
+            </div>
+          </main>
+        )}
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}
-    >
-      <ShieldCheck size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy")}
-    >
-      <Lock size={22} />
-      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/terms")}
-    >
-      <FileText size={22} />
-      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-
-    <div style={{ marginTop: 18 }}>
-      <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>
-        Log out
-      </button>
-    </div>
-  </main>
-)}
-        {/* PRIVACY & SECURITY PAGE */}
         {page === "privacy_security" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
             <h2 style={{ margin: "0 0 12px" }}>Privacy & Security</h2>
             {message}{okMessage}
 
@@ -2349,31 +2274,125 @@ function App() {
           </main>
         )}
 
-        {/* PRIVACY POLICY */}
         {page === "privacy" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
-            <h2>Privacy Policy</h2>
+            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <h2 style={{ margin: "0 0 4px" }}>Privacy Policy</h2>
             <p style={{ color: "#737373", fontSize: 13 }}>Last updated: December 2026</p>
-            <p style={{ fontSize: 14, lineHeight: 1.6 }}>
-              <b>Love Junction</b> is an 18+ public social media platform. We collect your name, email, date of birth (for 18+ verification), city, bio, and uploaded media. Data is stored securely on Supabase with Row Level Security (RLS). We never sell your personal data. You can edit or delete your content anytime.
-            </p>
+
+            <div style={{ fontSize: 14, lineHeight: 1.7, color: "#262626" }}>
+              <p><b>Welcome to Love Junction.</b> Your privacy matters to us. This Privacy Policy explains what information we collect, how we use it, and the choices you have when using Love Junction (an 18+ public social media platform). By using Love Junction, you agree to this policy.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Information We Collect</h3>
+              <p>We collect information you provide directly, including:</p>
+              <ul style={{ paddingLeft: 18 }}>
+                <li>Account details: name, email address, date of birth (for 18+ verification), password.</li>
+                <li>Profile information: username, display name, city, bio, gender, profile photo.</li>
+                <li>Content you create: photos, videos, reels, stories, comments, likes, messages.</li>
+                <li>Device & usage data: browser type, device, IP address, and activity on the platform.</li>
+              </ul>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>2. How We Use Your Information</h3>
+              <p>We use your information to:</p>
+              <ul style={{ paddingLeft: 18 }}>
+                <li>Create and manage your account and verify that you are 18 or older.</li>
+                <li>Show your profile, posts, reels, and stories to other users according to your privacy settings.</li>
+                <li>Deliver notifications, messages, and activity updates.</li>
+                <li>Improve the platform's performance, safety, and security.</li>
+                <li>Moderate content and enforce our Terms of Use.</li>
+              </ul>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Sharing of Information</h3>
+              <p>We never sell your personal data. Your information may be visible to other users as per your profile settings (Public or Private). When you set your account to Private, only approved followers can see your posts, reels, and stories. We may share anonymized data for security and analytics purposes only.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Data Security & Storage</h3>
+              <p>Your data is stored securely on <b>Supabase</b> with Row Level Security (RLS) enabled on every table. Passwords are encrypted, and access is strictly limited to authorised operations. We regularly review our security practices to protect your account.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Your Rights & Choices</h3>
+              <ul style={{ paddingLeft: 18 }}>
+                <li>Edit your profile, bio, and privacy settings at any time.</li>
+                <li>Delete your posts, reels, stories, or comments.</li>
+                <li>Block or report any account you find suspicious.</li>
+                <li>Log out or deactivate your account from Settings.</li>
+              </ul>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Children's Privacy (18+ Only)</h3>
+              <p>Love Junction is strictly for users aged 18 and above. We do not knowingly collect information from anyone under 18. If we discover an underage account, it will be suspended immediately.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Cookies & Tracking</h3>
+              <p>We may use local storage and browser session data to keep you logged in and to improve your experience. We do not use third-party tracking cookies for advertising.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>8. Changes to This Policy</h3>
+              <p>We may update this Privacy Policy from time to time. We will notify you about important changes. Continued use of Love Junction after changes means you accept the updated policy.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>9. Contact Us</h3>
+              <p>If you have any questions about this Privacy Policy or your data, please contact the Love Junction team through the Report feature or the Support section in the app.</p>
+
+              <p style={{ marginTop: 18, color: "#737373" }}>Thank you for trusting Love Junction. Your privacy is our priority. 💙</p>
+            </div>
           </main>
         )}
 
-        {/* TERMS OF USE */}
         {page === "terms" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
-            <h2>Terms of Use</h2>
+            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <h2 style={{ margin: "0 0 4px" }}>Terms of Use</h2>
             <p style={{ color: "#737373", fontSize: 13 }}>Last updated: December 2026</p>
-            <p style={{ fontSize: 14, lineHeight: 1.6 }}>
-              1. Platform usage is strictly for users aged 18 and above. 2. Explicit content, bullying, hate speech, and fake profiles will result in immediate account suspension. 3. Love Junction is provided "as is". 4. Administrators reserve the right to remove violating content and ban accounts.
-            </p>
+
+            <div style={{ fontSize: 14, lineHeight: 1.7, color: "#262626" }}>
+              <p><b>Welcome to Love Junction.</b> These Terms of Use govern your access to and use of our public social media platform. By creating an account or using Love Junction, you agree to these Terms. If you disagree, please do not use the platform.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Acceptance of Terms</h3>
+              <p>By signing up or using any feature of Love Junction (Home, Reels, Stories, Messages, Search, Profile), you agree to comply with these Terms and our Privacy Policy.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>2. Eligibility (18+ Only)</h3>
+              <p>Love Junction is strictly for users aged 18 and above. By registering, you confirm that you are at least 18 years old. Accounts found to belong to minors will be removed immediately without notice.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Account Responsibilities</h3>
+              <ul style={{ paddingLeft: 18 }}>
+                <li>Provide accurate information (name, email, date of birth).</li>
+                <li>Keep your password secure and never share it with anyone.</li>
+                <li>You are responsible for all activity under your account.</li>
+                <li>Do not create fake profiles or impersonate others.</li>
+              </ul>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Prohibited Content & Conduct</h3>
+              <p>The following are strictly forbidden on Love Junction:</p>
+              <ul style={{ paddingLeft: 18 }}>
+                <li>Harassment, bullying, threats, or hate speech.</li>
+                <li>Explicit, obscene, or violent content.</li>
+                <li>Spam, scams, fraudulent links, or phishing.</li>
+                <li>Content that violates the privacy or rights of others.</li>
+                <li>Impersonating other users or public figures.</li>
+                <li>Sharing someone's private information without consent.</li>
+              </ul>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Content Ownership & License</h3>
+              <p>You own the content you post (photos, videos, captions, reels, stories). By posting, you grant Love Junction a non-exclusive, worldwide, royalty-free license to display your content on the platform and to enable features such as sharing and discovery. You may delete your content at any time.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Reporting & Moderation</h3>
+              <p>Every user can report posts, reels, comments, and accounts. Our moderators and Admin team review reports regularly. We reserve the right to remove any content and suspend any account that violates these Terms.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Termination / Ban Policy</h3>
+              <p>We may suspend or permanently ban accounts that repeatedly violate these Terms, engage in harmful behavior, or compromise the safety of other users. Banned users cannot access the platform until the ban is lifted by an Admin.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>8. Disclaimers</h3>
+              <p>Love Junction is provided "as is" and "as available". We do not guarantee that the platform will always be available, error-free, or secure. We are not responsible for user-generated content.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>9. Limitation of Liability</h3>
+              <p>Love Junction, its team, and its partners are not liable for any indirect, incidental, or consequential damages arising from your use of the platform.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>10. Governing Law</h3>
+              <p>These Terms are governed by the laws of India. Any disputes will be resolved under the applicable jurisdiction.</p>
+
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>11. Contact</h3>
+              <p>If you have any questions about these Terms, please reach out to the Love Junction team through the Report feature or the Support section in the app.</p>
+
+              <p style={{ marginTop: 18, color: "#737373" }}>Thank you for being part of Love Junction. Let's keep the community safe and respectful. 💙</p>
+            </div>
           </main>
         )}
 
-        {/* ADMIN PANEL */}
         {page === "admin" && isAdmin && (
           <main className="hero" style={{ maxWidth: 750, textAlign: "left" }}>
             <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}><Shield size={24} /> Admin Control Panel</h2>
@@ -2445,7 +2464,6 @@ function App() {
         )}
       </div>
 
-      {/* Followers/Following Modal */}
       {followListOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setFollowListOpen(null)}>
           <div style={{ background: "#fff", borderRadius: 16, maxWidth: 400, width: "100%", maxHeight: "80vh", overflowY: "auto", padding: 16 }} onClick={(e) => e.stopPropagation()}>
@@ -2467,7 +2485,6 @@ function App() {
         </div>
       )}
 
-      {/* CREATE BOTTOM SHEET */}
       {createSheetOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2200, display: "flex", alignItems: "flex-end" }} onClick={() => setCreateSheetOpen(false)}>
           <div style={{ background: "#fff", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 18px 24px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
@@ -2480,19 +2497,21 @@ function App() {
               { label: "Story", icon: Plus, tab: "STORY", accept: "image/*,video/*" },
               { label: "Instants", icon: Camera, tab: "INSTANTS", accept: "image/*,video/*" },
               { label: "Live", icon: PlayCircle, tab: "LIVE", accept: "video/*" },
-            ].map((item) => (
-              <label key={item.label} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 4px", borderBottom: "1px solid #efefef", cursor: "pointer", width: "100%" }}>
-                <item.icon size={22} color="#111" />
-                <span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{item.label}</span>
-                <input type="file" accept={item.accept} style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCreateMediaSelected(f, item.tab); }} />
-              </label>
-            ))}
+            ].map((item) => {
+              const IconComp = item.icon;
+              return (
+                <label key={item.label} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 4px", borderBottom: "1px solid #efefef", cursor: "pointer", width: "100%" }}>
+                  <IconComp size={22} color="#111" />
+                  <span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{item.label}</span>
+                  <input type="file" accept={item.accept} style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCreateMediaSelected(f, item.tab); }} />
+                </label>
+              );
+            })}
             <button className="ig-edit-btn" style={{ width: "100%", marginTop: 14 }} onClick={() => setCreateSheetOpen(false)}>Cancel</button>
           </div>
         </div>
       )}
 
-      {/* NOTE MODAL */}
       {noteModalOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setNoteModalOpen(false)}>
           <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
@@ -2504,7 +2523,6 @@ function App() {
         </div>
       )}
 
-      {/* NEW POST MODAL */}
       {newPostModal && (
         <div style={{ position: "fixed", inset: 0, background: "#000", color: "#fff", zIndex: 2100, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
@@ -2528,7 +2546,6 @@ function App() {
         </div>
       )}
 
-      {/* VIDEO EDITOR WITH WORKING FILTERS, SONG PICKER, VOLUME SLIDER */}
       {editorOpen && (
         <div className="editor-dark">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
@@ -2547,15 +2564,9 @@ function App() {
                 loop
                 playsInline
                 autoPlay={editorPlaying}
-                style={{
-                  width: "100%", height: "100%", objectFit: "cover",
-                  filter: (VIDEO_FILTERS.find((f) => f.name === editorFilter) || VIDEO_FILTERS[0]).css
-                }}
+                style={{ width: "100%", height: "100%", objectFit: "cover", filter: (VIDEO_FILTERS.find((f) => f.name === editorFilter) || VIDEO_FILTERS[0]).css }}
                 onTimeUpdate={(e) => setEditorTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => {
-                  setEditorDuration(e.currentTarget.duration || 10);
-                  e.currentTarget.volume = editorOriginalVol / 100;
-                }}
+                onLoadedMetadata={(e) => { setEditorDuration(e.currentTarget.duration || 10); e.currentTarget.volume = editorOriginalVol / 100; }}
               />
               {editorTextOverlay && (
                 <div style={{ position: "absolute", bottom: 24, left: 12, right: 12, textAlign: "center", fontSize: 20, fontWeight: 800, color: "#fff", textShadow: "0 2px 6px rgba(0,0,0,0.8)" }}>
@@ -2585,7 +2596,6 @@ function App() {
           <div style={{ padding: "0 16px 10px" }}>
             <div style={{ height: 38, background: "#222", borderRadius: 8, display: "flex", alignItems: "center", padding: "0 10px", justifyContent: "space-between", fontSize: 11, color: "#aaa" }}>
               <span>Timeline • {Math.floor(editorDuration)}s</span>
-              <button onClick={() => setCreateSheetOpen(true)} style={{ background: "#444", border: "none", color: "#fff", borderRadius: 6, padding: "3px 8px" }}>+ Clip</button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
               <button onClick={() => setEditorTool("audio")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>
@@ -2601,9 +2611,7 @@ function App() {
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 10 }}>
                 {VIDEO_FILTERS.map((f) => (
-                  <button key={f.name} className={`editor-chip ${editorFilter === f.name ? "active" : ""}`} onClick={() => setEditorFilter(f.name)}>
-                    {f.name}
-                  </button>
+                  <button key={f.name} className={`editor-chip ${editorFilter === f.name ? "active" : ""}`} onClick={() => setEditorFilter(f.name)}>{f.name}</button>
                 ))}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -2640,10 +2648,6 @@ function App() {
 
           {editorTool === "captions" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                <button className="editor-chip active" onClick={() => setEditorCaption("Captions added")}>Auto Captions</button>
-                <button className="editor-chip" onClick={() => { if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(editorCaption || "Welcome to Love Junction"); window.speechSynthesis.speak(u); } }}>Voiceover Speak</button>
-              </div>
               <input type="text" placeholder="Type captions..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
               <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
@@ -2651,11 +2655,6 @@ function App() {
 
           {editorTool === "sticker" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-                {["LOCATION", "CAPTIONS", "PHOTO", "GIF", "POLL", "QUIZ"].map((st) => (
-                  <span key={st} style={{ background: "#2c2c2e", padding: "5px 10px", borderRadius: 14, fontSize: 11 }}>{st}</span>
-                ))}
-              </div>
               <div style={{ display: "flex", gap: 8, fontSize: 22 }}>
                 <span onClick={() => { setEditorTextOverlay("🔥 " + (editorTextOverlay || "Vibe")); setEditorTool(null); }}>🔥</span>
                 <span onClick={() => { setEditorTextOverlay("💙 " + (editorTextOverlay || "Love")); setEditorTool(null); }}>💙</span>
@@ -2667,13 +2666,7 @@ function App() {
 
           {editorTool === "audio" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <input
-                type="text"
-                placeholder="Search music or artist..."
-                value={musicSearch}
-                onChange={(e) => setMusicSearch(e.target.value)}
-                style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444", marginBottom: 8 }}
-              />
+              <input type="text" placeholder="Search music or artist..." value={musicSearch} onChange={(e) => setMusicSearch(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444", marginBottom: 8 }} />
               <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 8 }}>
                 {MUSIC_TRACKS.filter((t) => !musicSearch || t.title.toLowerCase().includes(musicSearch.toLowerCase()) || t.artist.toLowerCase().includes(musicSearch.toLowerCase())).map((track) => (
                   <button key={track.id} className={`editor-chip ${editorMusic === track.title ? "active" : ""}`} onClick={() => setEditorMusic(track.title)}>
@@ -2683,11 +2676,7 @@ function App() {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Original Audio Vol:</span>
-                <input type="range" min="0" max="100" value={editorOriginalVol} onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setEditorOriginalVol(v);
-                  if (editorVideoRef.current) editorVideoRef.current.volume = v / 100;
-                }} />
+                <input type="range" min="0" max="100" value={editorOriginalVol} onChange={(e) => { const v = Number(e.target.value); setEditorOriginalVol(v); if (editorVideoRef.current) editorVideoRef.current.volume = v / 100; }} />
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 11 }}>Music Vol:</span>
@@ -2715,7 +2704,6 @@ function App() {
         </div>
       )}
 
-      {/* SHARE MODAL */}
       {shareModalData && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2600, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setShareModalData(null)}>
           <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
@@ -2733,7 +2721,6 @@ function App() {
         </div>
       )}
 
-      {/* PERMISSIONS MODAL (Only opens manually) */}
       {permissionsModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2700, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setPermissionsModal(false)}>
           <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 380, textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
@@ -2764,27 +2751,28 @@ function App() {
         </div>
       )}
 
-      {/* Bottom Nav */}
       {!hideChrome && (
         <nav className="ig-bottom-nav">
-          {bottomNavItems.map(({ key, label, Icon }) => (
-            <button key={key} className={page === key ? "active" : ""} onClick={() => go(key)}>
-              <div style={{ position: "relative" }}>
-                <Icon size={22} />
-                {key === "likes" && unreadNotifs > 0 && (
-                  <span style={{ position: "absolute", top: -3, right: -6, width: 8, height: 8, borderRadius: "50%", background: "#ed4956" }} />
-                )}
-              </div>
-              <span>{label}</span>
-            </button>
-          ))}
+          {bottomNavItems.map(({ key, label, Icon }) => {
+            const IconComp = Icon;
+            return (
+              <button key={key} className={page === key ? "active" : ""} onClick={() => go(key)}>
+                <div style={{ position: "relative" }}>
+                  <IconComp size={22} />
+                  {key === "likes" && unreadNotifs > 0 && (
+                    <span style={{ position: "absolute", top: -3, right: -6, width: 8, height: 8, borderRadius: "50%", background: "#ed4956" }} />
+                  )}
+                </div>
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </nav>
       )}
     </div>
   );
 }
 
-// ===== Story Viewer =====
 function StoryViewer({
   viewingStory, user, storyStats, storyLikes, storyReplies,
   storyReplyText, setStoryReplyText, onLike, onReply, onNext, onPrev, onClose, onDelete
@@ -2845,7 +2833,6 @@ function StoryViewer({
   );
 }
 
-// ===== Reels Full Screen with Audio Fix =====
 function ReelsFullScreen({
   reels, user, me, reelLikes, reelLikedByMe, savedReelIds, following,
   onLike, onSave, onShare, onComment, reelCommentsMap,
