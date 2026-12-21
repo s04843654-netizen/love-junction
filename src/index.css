@@ -11,7 +11,7 @@ a { color: #0095f6; text-decoration: none; }
 
 .app { display: flex; min-height: 100vh; background: #fff; color: #111; }
 .ig-sidebar {
-  width: 240px; border-right: 1px solid #efefef; padding: 16px 12px;
+  width: 235px; border-right: 1px solid #efefef; padding: 16px 12px;
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
   gap: 4px; background: #fff; z-index: 30;
 }
@@ -33,9 +33,7 @@ a { color: #0095f6; text-decoration: none; }
   background: transparent; border: none; padding: 6px; display: inline-flex;
   align-items: center; justify-content: center; color: #111; border-radius: 50%;
 }
-.ig-topbar-btn:hover { background: #f2f2f2; }
-
-.hero { width: 100%; max-width: 935px; margin: 0 auto; padding: 10px 14px 50px; flex: 1; background: #fff; }
+.hero { width: 100%; max-width: 935px; margin: 0 auto; padding: 8px 14px 70px; flex: 1; background: #fff; }
 .form { background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .post { background: #fff; border: 1px solid #efefef; border-radius: 12px; padding: 12px; }
 
@@ -45,12 +43,11 @@ input[type="text"], input[type="email"], input[type="password"], input[type="dat
 }
 input:focus, select:focus, textarea:focus { border-color: #a8a8a8; background: #fff; }
 
-.start { background: #0095f6; color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 14px; }
+.start { background: #0095f6; color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .start:hover { background: #1877f2; }
 .start:disabled { opacity: 0.55; }
 
-.ig-edit-btn { background: #efefef; color: #111; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.ig-edit-btn:hover { background: #e2e2e2; }
+.ig-edit-btn { background: #efefef; color: #111; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .ig-create-btn { background: #0095f6; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-weight: 600; }
 
 .ig-tabs { display: flex; border-top: 1px solid #efefef; border-bottom: 1px solid #efefef; background: #fff; }
@@ -65,7 +62,7 @@ input:focus, select:focus, textarea:focus { border-color: #a8a8a8; background: #
 @media (max-width: 768px) {
   .ig-sidebar { display: none; }
   .ig-topbar { padding: 0 12px; }
-  .hero { padding: 8px 10px 88px; }
+  .hero { padding: 8px 10px 92px; }
   .ig-bottom-nav {
     display: flex; position: fixed; bottom: 0; left: 0; right: 0; height: 54px;
     background: #fff; border-top: 1px solid #efefef; z-index: 100;
@@ -85,8 +82,9 @@ input:focus, select:focus, textarea:focus { border-color: #a8a8a8; background: #
   50% { transform: translate(-50%,-50%) scale(1.15); opacity: 1; }
   100% { transform: translate(-50%,-50%) scale(1); opacity: 0; }
 }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.spin { animation: spin 1s linear infinite; }
 
-/* Reels scroll snap */
 .reels-scroll {
   height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory;
   scrollbar-width: none; background: #000;
@@ -98,10 +96,9 @@ input:focus, select:focus, textarea:focus { border-color: #a8a8a8; background: #
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 
-/* Video Editor Styles */
 .editor-dark { background: #000; color: #fff; position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column; }
 .editor-pill { background: rgba(255,255,255,0.14); color: #fff; border: none; border-radius: 20px; padding: 7px 14px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
-.editor-tool { background: #1c1c1e; color: #fff; border: none; border-radius: 12px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; flex: 1; }
+.editor-tool { background: #1c1c1e; color: #fff; border: none; border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; flex: 1; }
 .editor-sheet { background: #1c1c1e; color: #fff; border-radius: 18px 18px 0 0; padding: 14px; }
-.editor-chip { background: #2c2c2e; color: #fff; border: none; border-radius: 16px; padding: 6px 12px; font-size: 12px; white-space: nowrap; }
+.editor-chip { background: #2c2c2e; color: #fff; border: 1px solid transparent; border-radius: 16px; padding: 6px 12px; font-size: 12px; white-space: nowrap; }
 .editor-chip.active { background: #0095f6; color: #fff; }
