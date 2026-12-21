@@ -2113,14 +2113,22 @@ function App() {
       </button>
       <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
     </div>
+
     <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
       <Settings size={22} />
       <div style={{ flex: 1, fontWeight: 600 }}>Account Center</div>
       <ChevronRight size={18} color="#737373" />
     </div>
+
     <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
       <ShieldCheck size={22} />
       <div style={{ flex: 1, fontWeight: 600 }}>Privacy & Security</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+
+    <div onClick={() => navigate("/likes")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
+      <Bell size={22} />
+      <div style={{ flex: 1, fontWeight: 600 }}>Notifications</div>
       <ChevronRight size={18} color="#737373" />
     </div>
   </main>
@@ -2143,7 +2151,34 @@ function App() {
                 <input type="checkbox" checked={!!me.is_private} onChange={(e) => togglePrivateAccount(e.target.checked)} style={{ width: 22, height: 22 }} />
               </div>
             </div>
+{page === "settings" && (
+  <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+      <button onClick={() => navigate("/profile")} style={backBtnStyle}>
+        <ArrowLeft size={22} /> Back
+      </button>
+      <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
+    </div>
 
+    <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
+      <Settings size={22} />
+      <div style={{ flex: 1, fontWeight: 600 }}>Account Center</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+
+    <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
+      <ShieldCheck size={22} />
+      <div style={{ flex: 1, fontWeight: 600 }}>Privacy & Security</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+
+    <div onClick={() => navigate("/likes")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
+      <Bell size={22} />
+      <div style={{ flex: 1, fontWeight: 600 }}>Notifications</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+  </main>
+)}
             <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Login & Security</h3>
               <div style={{ fontSize: 13, color: "#737373", marginBottom: 10 }}>Email: <b>{user.email}</b></div>
