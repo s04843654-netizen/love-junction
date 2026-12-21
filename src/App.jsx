@@ -2,12 +2,18 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut,
-  Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin
+  Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
 
-// ===== Shared Avatar =====
+function formatViews(num) {
+  if (!num || num < 1) return "0";
+  if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
+  if (num >= 1000) return (num / 1000).toFixed(1) + "K";
+  return String(num);
+}
+
 function Avatar({ url, size = 80 }) {
   return url ? (
     <img src={url} alt="avatar" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "3px solid #9c27b0", marginBottom: 8 }} />
@@ -69,8 +75,12 @@ function App() {
   const [reportedPosts, setReportedPosts] = useState([]);
 
   const [feedPosts, setFeedPosts] = useState([]);
+  const [feedFilter, setFeedFilter] = useState("all");
+  const [feedLoadingMore, setFeedLoadingMore] = useState(false);
+  const [feedHasMore, setFeedHasMore] = useState(true);
   const [postCaption, setPostCaption] = useState("");
   const [postImage, setPostImage] = useState(null);
+  const [postVideo, setPostVideo] = useState(null);
   const [postLocation, setPostLocation] = useState("");
   const [uploadingPost, setUploadingPost] = useState(false);
   const [following, setFollowing] = useState([]);
@@ -84,6 +94,7 @@ function App() {
   const [openComments, setOpenComments] = useState(null);
   const [commentsMap, setCommentsMap] = useState({});
   const [commentText, setCommentText] = useState("");
+  const [doubleTapHeart, setDoubleTapHeart] = useState(null);
 
   const [notifs, setNotifs] = useState([]);
   const [viewProfile, setViewProfile] = useState(null);
@@ -116,6 +127,8 @@ function App() {
 
   const [openMenu, setOpenMenu] = useState(null);
   const [fullImage, setFullImage] = useState(null);
+
+  const lastTapRef = useRef({});
 
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : location.pathname.startsWith("/post/") ? "postview"
@@ -152,13 +165,27 @@ function App() {
     if (page === "matches") loadMatches();
     if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadSavedReels(); loadFollowing(); }
     if (page === "admin") loadAdmin();
-    if (page === "home" || page === "likes") { loadFeed(); if (page === "home") loadStories(); }
+    if (page === "home" || page === "likes") { loadFeed(true); if (page === "home") loadStories(); }
     if (page === "notifications") loadNotifs();
     if (page === "reels") loadReels();
     if (page === "userprofile" && urlUserId) loadOtherProfile(urlUserId);
     if (page === "postview" && urlPostId) loadPostView(urlPostId);
     // eslint-disable-next-line
-  }, [page, user, urlUserId, urlPostId]);
+  }, [page, user, urlUserId, urlPostId, feedFilter]);
+
+  // Infinite scroll
+  useEffect(() => {
+    if (page !== "home") return;
+    const onScroll = () => {
+      if (feedLoadingMore || !feedHasMore) return;
+      if (window.innerHeight + document.documentElement.scrollTop >= document.documentElement.offsetHeight - 400) {
+        loadFeed(false);
+      }
+    };
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+    // eslint-disable-next-line
+  }, [page, feedLoadingMore, feedHasMore, feedPosts.length]);
 
   useEffect(() => {
     if (!user) return;
@@ -327,59 +354,94 @@ function App() {
   };
 
   // ---------- Feed / Post ----------
-  const loadFeed = async () => {
-    setBusy(true); setMsg("");
-    const { data, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at")
-      .order("created_at", { ascending: false }).limit(50);
-    if (error) { setBusy(false); return setMsg(error.message); }
+  const trackPostView = async (postId) => {
+    if (!user) return;
+    const { data } = await supabase.from("post_views").select("post_id").eq("post_id", postId).eq("user_id", user.id).maybeSingle();
+    if (!data) {
+      await supabase.from("post_views").insert({ post_id: postId, user_id: user.id });
+      await supabase.rpc("increment_post_views", { p_id: postId });
+    }
+  };
+
+  const loadFeed = async (reset = false) => {
+    if (reset) { setBusy(true); setFeedHasMore(true); }
+    else setFeedLoadingMore(true);
+    setMsg("");
+    let query = supabase.from("posts")
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type")
+      .order("created_at", { ascending: false });
+
+    if (feedFilter === "following" && following.length > 0) {
+      query = query.in("user_id", [...following, user.id]);
+    }
+
+    const from = reset ? 0 : feedPosts.length;
+    const { data, error } = await query.range(from, from + 19);
+    if (error) { setBusy(false); setFeedLoadingMore(false); return setMsg(error.message); }
+
+    if (reset) setFeedPosts(data || []);
+    else setFeedPosts((old) => [...old, ...(data || [])]);
+    setFeedHasMore((data || []).length === 20);
+
     const ids = [...new Set((data || []).map((p) => p.user_id))];
     let profilesMap = {};
     if (ids.length > 0) {
       const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
       (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
     }
-    const feed = (data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} }));
-    setFeedPosts(feed);
-    if (feed.length > 0) {
-      const postIds = feed.map((p) => p.id);
-      const { data: likes } = await supabase.from("post_likes").select("post_id, user_id").in("post_id", postIds);
-      const counts = {}; const mine = [];
-      (likes || []).forEach((l) => {
-        counts[l.post_id] = (counts[l.post_id] || 0) + 1;
-        if (l.user_id === user.id) mine.push(l.post_id);
-      });
-      setPostLikes(counts); setLikedByMe(mine);
+    if (reset) {
+      setFeedPosts((data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} })));
+      if ((data || []).length > 0) {
+        const postIds = data.map((p) => p.id);
+        const { data: likes } = await supabase.from("post_likes").select("post_id, user_id").in("post_id", postIds);
+        const counts = {}; const mine = [];
+        (likes || []).forEach((l) => {
+          counts[l.post_id] = (counts[l.post_id] || 0) + 1;
+          if (l.user_id === user.id) mine.push(l.post_id);
+        });
+        setPostLikes(counts); setLikedByMe(mine);
+      }
     }
-    setBusy(false);
+    setBusy(false); setFeedLoadingMore(false);
   };
 
   const createPost = async () => {
-    if (!postCaption.trim() && !postImage) return setMsg("Write something or add a photo.");
+    if (!postCaption.trim() && !postImage && !postVideo) return setMsg("Write something or add a photo/video.");
     setUploadingPost(true); setMsg(""); setOkMsg("");
     let imageUrl = null;
-    if (postImage) {
+    let mediaType = "photo";
+
+    if (postVideo) {
+      const path = user.id + "/post-video-" + Date.now() + "." + postVideo.name.split(".").pop();
+      const { error: upErr } = await supabase.storage.from("posts").upload(path, postVideo);
+      if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
+      const { data: pub } = supabase.storage.from("posts").getPublicUrl(path);
+      imageUrl = pub.publicUrl;
+      mediaType = "video";
+    } else if (postImage) {
       const path = user.id + "/post-" + Date.now() + "." + postImage.name.split(".").pop();
       const { error: upErr } = await supabase.storage.from("posts").upload(path, postImage);
       if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
       const { data: pub } = supabase.storage.from("posts").getPublicUrl(path);
       imageUrl = pub.publicUrl;
     }
+
     const { data: inserted, error } = await supabase.from("posts").insert({
-      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl, location: postLocation.trim()
+      user_id: user.id, caption: postCaption.trim(), image_url: imageUrl, location: postLocation.trim(),
+      post_type: mediaType, views: 0
     }).select("id").single();
     if (error) { setUploadingPost(false); return setMsg(error.message); }
     if (inserted && inserted.id) await savePostHashtags(inserted.id, postCaption);
     setUploadingPost(false);
-    setPostCaption(""); setPostImage(null); setPostLocation("");
-    setOkMsg("Post shared! 🎉"); loadFeed();
+    setPostCaption(""); setPostImage(null); setPostVideo(null); setPostLocation("");
+    setOkMsg("Post shared! 🎉"); loadFeed(true);
   };
 
   const deletePost = async (postId) => {
     if (!window.confirm("Delete this post?")) return;
     const { error } = await supabase.from("posts").delete().eq("id", postId).eq("user_id", user.id);
     if (error) return setMsg(error.message);
-    setOkMsg("Post deleted."); loadFeed();
+    setOkMsg("Post deleted."); loadFeed(true);
     if (page === "profile") loadMyPosts();
   };
 
@@ -395,7 +457,19 @@ function App() {
         });
       }
     }
-    loadFeed();
+    loadFeed(true);
+  };
+
+  const handleDoubleTap = (postId) => {
+    const now = Date.now();
+    const last = lastTapRef.current[postId] || 0;
+    if (now - last < 300) {
+      // double tap
+      if (!likedByMe.includes(postId)) toggleLike(postId);
+      setDoubleTapHeart(postId);
+      setTimeout(() => setDoubleTapHeart(null), 900);
+    }
+    lastTapRef.current[postId] = now;
   };
 
   const openCommentsFor = async (postId) => {
@@ -428,13 +502,13 @@ function App() {
   };
 
   const loadMyPosts = async () => {
-    const { data } = await supabase.from("posts").select("id, caption, image_url, location, created_at")
+    const { data } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
       .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
     setMyPosts(data || []);
   };
 
   const loadMyReels = async () => {
-    const { data } = await supabase.from("reels").select("id, video_url, caption, created_at")
+    const { data } = await supabase.from("reels").select("id, video_url, caption, created_at, views")
       .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
     setMyReels(data || []);
   };
@@ -444,7 +518,7 @@ function App() {
     const ids = (links || []).map((l) => l.reel_id);
     setSavedReelIds(ids);
     if (ids.length === 0) { setSavedReels([]); return; }
-    const { data: rs } = await supabase.from("reels").select("id, video_url, caption, created_at").in("id", ids);
+    const { data: rs } = await supabase.from("reels").select("id, video_url, caption, created_at, views").in("id", ids);
     setSavedReels(rs || []);
   };
 
@@ -712,7 +786,7 @@ function App() {
       .select("id, name, username, display_name, age, city, bio, gender, avatar_url").eq("id", uid).single();
     if (error || !prof) { setBusy(false); setViewProfile(null); return setMsg("Profile not found."); }
     setViewProfile(prof);
-    const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at")
+    const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
       .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
     setViewProfilePosts(posts || []);
     const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
@@ -727,13 +801,14 @@ function App() {
   const loadPostView = async (pid) => {
     setBusy(true); setMsg("");
     const { data: p, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at").eq("id", pid).single();
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type").eq("id", pid).single();
     if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
     const { data: prof } = await supabase.from("profiles")
       .select("id, name, username, display_name, avatar_url").eq("id", p.user_id).single();
     setViewPost({ ...p, profile: prof || {} });
     const { data: likes } = await supabase.from("post_likes").select("user_id").eq("post_id", pid);
     setPostLikes((old) => ({ ...old, [pid]: (likes || []).length }));
+    trackPostView(pid);
     setBusy(false);
   };
 
@@ -857,7 +932,7 @@ function App() {
   const loadReels = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("reels")
-      .select("id, user_id, video_url, caption, created_at")
+      .select("id, user_id, video_url, caption, created_at, views")
       .order("created_at", { ascending: false }).limit(50);
     if (error) { setBusy(false); return setMsg(error.message); }
     const ids = [...new Set((data || []).map((r) => r.user_id))];
@@ -890,7 +965,7 @@ function App() {
     if (upErr) { setReelUploading(false); return setMsg("Upload failed: " + upErr.message); }
     const { data: pub } = supabase.storage.from("reels").getPublicUrl(path);
     const { error: dbErr } = await supabase.from("reels").insert({
-      user_id: user.id, video_url: pub.publicUrl, caption: reelCaption.trim()
+      user_id: user.id, video_url: pub.publicUrl, caption: reelCaption.trim(), views: 0
     });
     setReelUploading(false);
     if (dbErr) return setMsg(dbErr.message);
@@ -952,7 +1027,15 @@ function App() {
     openReelComments(reelId);
   };
 
-  // ---------- Helpers ----------
+  const trackReelView = async (reelId) => {
+    if (!user) return;
+    const { data } = await supabase.from("reel_views").select("reel_id").eq("reel_id", reelId).eq("user_id", user.id).maybeSingle();
+    if (!data) {
+      await supabase.from("reel_views").insert({ reel_id: reelId, user_id: user.id });
+      await supabase.rpc("increment_reel_views", { r_id: reelId });
+    }
+  };
+
   const message = msg ? (<p style={{ color: "#d6336c", fontWeight: 600, margin: "6px 0" }}>{msg}</p>) : null;
   const okMessage = okMsg ? (<p style={{ color: "#7c3aed", fontWeight: 700, margin: "6px 0" }}>{okMsg}</p>) : null;
 
@@ -1061,14 +1144,25 @@ function App() {
               <h3>Create New Post</h3>
               <input type="text" placeholder="What's on your mind? Use #hashtags" value={postCaption} onChange={(e) => setPostCaption(e.target.value)} />
               <input type="text" placeholder="📍 Add location (optional)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} />
-              <label className="start" style={{ cursor: "pointer", display: "inline-block" }}>
-                {uploadingPost ? "Posting..." : (postImage ? "📷 " + postImage.name : "📷 Add Photo (optional)")}
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setPostImage(e.target.files[0])} disabled={uploadingPost} />
-              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <label className="start" style={{ cursor: "pointer", display: "inline-block", flex: 1 }}>
+                  {postImage ? "📷 " + postImage.name : "📷 Add Photo"}
+                  <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { setPostImage(e.target.files[0]); setPostVideo(null); }} disabled={uploadingPost} />
+                </label>
+                <label className="start" style={{ cursor: "pointer", display: "inline-block", flex: 1 }}>
+                  {postVideo ? "🎬 " + postVideo.name : "🎬 Add Video"}
+                  <input type="file" accept="video/*" style={{ display: "none" }} onChange={(e) => { setPostVideo(e.target.files[0]); setPostImage(null); }} disabled={uploadingPost} />
+                </label>
+              </div>
               <button className="start" onClick={createPost} disabled={uploadingPost}>{uploadingPost ? "Please wait..." : "Share Post"}</button>
             </div>
 
-            {busy && <p>Loading feed...</p>}
+            <div className="ig-tabs" style={{ maxWidth: 420, margin: "10px auto" }}>
+              <button className={feedFilter === "all" ? "active" : ""} onClick={() => { setFeedFilter("all"); loadFeed(true); }}>For You</button>
+              <button className={feedFilter === "following" ? "active" : ""} onClick={() => { setFeedFilter("following"); loadFeed(true); }}>Following</button>
+            </div>
+
+            {busy && feedPosts.length === 0 && <p>Loading feed...</p>}
             {!busy && feedPosts.length === 0 && <p>No posts yet. Be the first to share! 💜</p>}
 
             {feedPosts.map((p) => {
@@ -1102,10 +1196,22 @@ function App() {
                     )}
                   </div>
                   {p.caption && <p style={{ textAlign: "left" }}>{p.caption}</p>}
-                  {p.image_url && <img src={p.image_url} alt="post" onClick={() => setFullImage(p.image_url)} style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />}
-                  <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                  {p.image_url && p.post_type === "video" ? (
+                    <video src={p.image_url} controls playsInline onClick={() => trackPostView(p.id)} style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                  ) : p.image_url ? (
+                    <div style={{ position: "relative" }} onClick={() => handleDoubleTap(p.id)} onDoubleClick={() => handleDoubleTap(p.id)}>
+                      <img src={p.image_url} alt="post" onClick={() => setFullImage(p.image_url)} style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />
+                      {doubleTapHeart === p.id && (
+                        <div style={{ position: "absolute", top: "40%", left: "50%", transform: "translate(-50%,-50%)", fontSize: 80, pointerEvents: "none", animation: "pop 0.8s ease" }}>❤️</div>
+                      )}
+                    </div>
+                  ) : null}
+                  <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
                     <button onClick={() => toggleLike(p.id)}>{liked ? "❤️ Liked" : "🤍 Like"} {count > 0 ? count : ""}</button>
                     <button onClick={() => openCommentsFor(p.id)}>💬 Comment</button>
+                    <span style={{ fontSize: 12, color: "#888", marginLeft: "auto", display: "flex", alignItems: "center", gap: 3 }}>
+                      <Play size={12} /> {formatViews(p.views || 0)}
+                    </span>
                   </div>
                   {openComments === p.id && (
                     <div style={{ marginTop: 8, textAlign: "left" }}>
@@ -1124,6 +1230,8 @@ function App() {
                 </div>
               );
             })}
+            {feedLoadingMore && <p>Loading more...</p>}
+            {!feedHasMore && feedPosts.length > 0 && <p style={{ color: "#aaa", fontSize: 12 }}>— You've reached the end —</p>}
           </main>
         )}
 
@@ -1151,6 +1259,7 @@ function App() {
               reelVideoFile={reelVideoFile} setReelVideoFile={setReelVideoFile}
               reelCaption={reelCaption} setReelCaption={setReelCaption}
               reelUploading={reelUploading} uploadReel={uploadReel}
+              onTrackView={trackReelView}
             />
           </main>
         )}
@@ -1197,12 +1306,14 @@ function App() {
             {hashtagPosts.length > 0 && (
               <div className="form">
                 <h3>Posts for {searchQuery}</h3>
-                {hashtagPosts.map((p) => (
-                  <div key={p.id} className="post" style={{ cursor: "pointer" }} onClick={() => openPostView(p.id)}>
-                    {p.caption && <p>{p.caption}</p>}
-                    {p.image_url && <img src={p.image_url} alt="post" style={{ width: "100%", borderRadius: 12 }} />}
-                  </div>
-                ))}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                  {hashtagPosts.map((p) => (
+                    <div key={p.id} style={{ cursor: "pointer", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 100 }}
+                      onClick={() => openPostView(p.id)}>
+                      {p.image_url ? <img src={p.image_url} alt="post" style={{ width: "100%", height: 120, objectFit: "cover" }} /> : <p style={{ padding: 8, fontSize: 12 }}>{p.caption}</p>}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
             <div className="form">
@@ -1402,7 +1513,18 @@ function App() {
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                     {myPosts.map((p) => (
                       <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 100 }}>
-                        {p.image_url ? <img src={p.image_url} alt="post" style={{ width: "100%", height: 120, objectFit: "cover" }} /> : <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>}
+                        {p.image_url && p.post_type === "video" ? (
+                          <video src={p.image_url} style={{ width: "100%", height: 120, objectFit: "cover" }} />
+                        ) : p.image_url ? (
+                          <img src={p.image_url} alt="post" style={{ width: "100%", height: 120, objectFit: "cover" }} />
+                        ) : (
+                          <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                        )}
+                        {/* Insta जैसा Views badge */}
+                        <span style={{ position: "absolute", bottom: 4, left: 4, display: "flex", alignItems: "center", gap: 3,
+                          background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 600, padding: "2px 6px", borderRadius: 10 }}>
+                          <Play size={10} fill="#fff" /> {formatViews(p.views || 0)}
+                        </span>
                         <button onClick={(e) => { e.stopPropagation(); deletePost(p.id); }} style={{ position: "absolute", top: 4, right: 4, background: "rgba(255,255,255,0.8)", border: "none", borderRadius: "50%", cursor: "pointer" }}><Trash2 size={16} color="#d6336c" /></button>
                       </div>
                     ))}
@@ -1417,8 +1539,12 @@ function App() {
                   : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                       {myReels.map((r) => (
-                        <div key={r.id} style={{ borderRadius: 8, overflow: "hidden", background: "#000" }}>
+                        <div key={r.id} style={{ position: "relative", borderRadius: 8, overflow: "hidden", background: "#000" }}>
                           <video src={r.video_url} style={{ width: "100%", height: 120, objectFit: "cover" }} />
+                          <span style={{ position: "absolute", bottom: 4, left: 4, display: "flex", alignItems: "center", gap: 3,
+                            background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 600, padding: "2px 6px", borderRadius: 10 }}>
+                            <Play size={10} fill="#fff" /> {formatViews(r.views || 0)}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -1432,8 +1558,12 @@ function App() {
                   : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                       {savedReels.map((r) => (
-                        <div key={r.id} style={{ borderRadius: 8, overflow: "hidden", background: "#000" }}>
+                        <div key={r.id} style={{ position: "relative", borderRadius: 8, overflow: "hidden", background: "#000" }}>
                           <video src={r.video_url} style={{ width: "100%", height: 120, objectFit: "cover" }} />
+                          <span style={{ position: "absolute", bottom: 4, left: 4, display: "flex", alignItems: "center", gap: 3,
+                            background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 600, padding: "2px 6px", borderRadius: 10 }}>
+                            <Play size={10} fill="#fff" /> {formatViews(r.views || 0)}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -1503,8 +1633,18 @@ function App() {
                 <h3 style={{ marginTop: 20 }}>Posts</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                   {viewProfilePosts.map((p) => (
-                    <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
-                      {p.image_url ? <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} /> : <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>}
+                    <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
+                      {p.image_url && p.post_type === "video" ? (
+                        <video src={p.image_url} style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                      ) : p.image_url ? (
+                        <img src={p.image_url} alt="post" style={{ width: "100%", height: 100, objectFit: "cover" }} />
+                      ) : (
+                        <p style={{ padding: 8, fontSize: 12 }}>{p.caption || "Text post"}</p>
+                      )}
+                      <span style={{ position: "absolute", bottom: 4, left: 4, display: "flex", alignItems: "center", gap: 3,
+                        background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 10, fontWeight: 600, padding: "1px 5px", borderRadius: 10 }}>
+                        <Play size={9} fill="#fff" /> {formatViews(p.views || 0)}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -1530,8 +1670,17 @@ function App() {
                 </div>
                 {viewPost.caption && <p style={{ textAlign: "left" }}>{viewPost.caption}</p>}
                 {viewPost.location && <p style={{ textAlign: "left", fontSize: 12, color: "#888" }}>📍 {viewPost.location}</p>}
-                {viewPost.image_url && <img src={viewPost.image_url} alt="post" onClick={() => setFullImage(viewPost.image_url)} style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />}
-                <div style={{ display: "flex", gap: 12, marginTop: 8 }}><span>❤️ {postLikes[viewPost.id] || 0}</span></div>
+                {viewPost.image_url && viewPost.post_type === "video" ? (
+                  <video src={viewPost.image_url} controls playsInline style={{ width: "100%", borderRadius: 12, marginTop: 8 }} />
+                ) : viewPost.image_url ? (
+                  <img src={viewPost.image_url} alt="post" onClick={() => setFullImage(viewPost.image_url)} style={{ width: "100%", borderRadius: 12, marginTop: 8, cursor: "pointer" }} />
+                ) : null}
+                <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
+                  <span>❤️ {postLikes[viewPost.id] || 0}</span>
+                  <span style={{ fontSize: 12, color: "#888", display: "flex", alignItems: "center", gap: 3 }}>
+                    <Play size={12} /> {formatViews(viewPost.views || 0)} views
+                  </span>
+                </div>
                 <small style={{ color: "#888" }}>{new Date(viewPost.created_at).toLocaleString()}</small>
               </div>
             )}
@@ -1721,7 +1870,7 @@ function LikesPanel({ user, onOpenProfile }) {
   );
 }
 
-// ===== Story Viewer (swipe, no prev/next buttons) =====
+// ===== Story Viewer =====
 function StoryViewer({
   viewingStory, user, storyStats, storyLikes, storyReplies,
   storyReplyText, setStoryReplyText, onLike, onReply, onNext, onPrev, onClose, onDelete,
@@ -1796,8 +1945,24 @@ function ReelsFullScreen({
   onLike, onSave, onShare, onComment, reelCommentsOpen, reelCommentsMap,
   reelCommentText, setReelCommentText, addReelComment, onFollow, onUnfollow,
   onOpenProfile, onDelete, onReport, openMenu, setOpenMenu, busy,
-  reelVideoFile, setReelVideoFile, reelCaption, setReelCaption, reelUploading, uploadReel
+  reelVideoFile, setReelVideoFile, reelCaption, setReelCaption, reelUploading, uploadReel,
+  onTrackView
 }) {
+  useEffect(() => {
+    if (!onTrackView) return;
+    const els = document.querySelectorAll("video[data-reel]");
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          const id = e.target.getAttribute("data-reel");
+          if (id) onTrackView(id);
+        }
+      });
+    }, { threshold: 0.6 });
+    els.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [reels, onTrackView]);
+
   return (
     <div style={{ width: "100%", maxWidth: "100vw" }}>
       <div className="form" style={{ maxWidth: 420, margin: "10px auto" }}>
@@ -1819,7 +1984,7 @@ function ReelsFullScreen({
         const saved = savedReelIds.includes(r.id);
         return (
           <div key={r.id} style={{ position: "relative", width: "100%", height: "100vh", background: "#000", marginBottom: 8, overflow: "hidden" }}>
-            <video src={r.video_url} controls autoPlay muted loop playsInline style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} />
+            <video data-reel={r.id} src={r.video_url} controls autoPlay muted loop playsInline style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} />
 
             <div style={{ position: "absolute", right: 12, bottom: 90, display: "flex", flexDirection: "column", alignItems: "center", gap: 14, color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>
               <button onClick={() => onLike(r.id)} style={{ background: "transparent", border: "none", color: liked ? "#ff4081" : "#fff", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center" }}>
@@ -1853,19 +2018,22 @@ function ReelsFullScreen({
                 )}
               </div>
               {r.caption && <p style={{ textAlign: "left", margin: "6px 0 0" }}>{r.caption}</p>}
+              <p style={{ textAlign: "left", margin: "4px 0 0", fontSize: 12, opacity: 0.85 }}>▶ {formatViews(r.views || 0)} views</p>
             </div>
 
             {reelCommentsOpen === r.id && (
               <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#fff", borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 12, maxHeight: "45vh", overflowY: "auto", zIndex: 60 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <b>Comments</b>
-                  <button onClick={() => onComment(r.id)} style={{ background: "transparent", border: "none", fontSize: 20, cursor: "pointer" }}>✖</button>
+                  <button onClick={() => onComment(r.id)} style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: 18 }}>✖</button>
                 </div>
                 {(reelCommentsMap[r.id] || []).map((c) => (
-                  <div key={c.id} style={{ padding: "4px 0", textAlign: "left" }}><b>@{c.profile?.username || c.profile?.name || "user"}:</b> {c.body}</div>
+                  <div key={c.id} style={{ padding: "6px 0", textAlign: "left", borderBottom: "1px solid #f3f3f3" }}>
+                    <b>@{c.profile?.username || c.profile?.name || "user"}:</b> {c.body}
+                  </div>
                 ))}
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <input type="text" placeholder="Write a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} />
+                <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+                  <input type="text" placeholder="Add a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} style={{ flex: 1, padding: "10px 12px", borderRadius: 20, border: "1px solid #ddd" }} />
                   <button className="start" onClick={() => addReelComment(r.id)}>Send</button>
                 </div>
               </div>
