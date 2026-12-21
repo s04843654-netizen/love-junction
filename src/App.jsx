@@ -6,8 +6,7 @@ import {
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
   Pencil, Check, Eye, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
   Globe, Users, Star, Sliders, Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy,
-  Mic, Sparkles, Wand2, MessageSquare, Filter, Sticker, Image as ImageIcon,
-  CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download
+  Mic, Filter, Sticker, Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -59,40 +58,33 @@ const backBtnStyle = {
   display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, color: "#111", padding: 4
 };
 
-// AI Helpers
-function aiGenerateCaption(topic) {
-  const t = (topic || "my awesome moment").trim();
-  const templates = [
-    `Living my best life ✨ ${t} #LoveJunction #Viral #Trending`,
-    `Good vibes only 💙 ${t} #Reels #Explore #LoveJunction`,
-    `Making memories that last forever 🌟 ${t} #Moments #LoveJunction #ForYou`,
-    `This energy is unmatched 🔥 ${t} #Style #Trending #LoveJunction`
-  ];
-  return templates[Math.floor(Math.random() * templates.length)];
-}
+// Music Library for Editor
+const MUSIC_TRACKS = [
+  { id: 1, title: "Parichay", artist: "Amanraj Gill, Gauhar Dhillon", duration: "2:45", url: "" },
+  { id: 2, title: "Das Mereya Dilbara", artist: "Janav Ali", duration: "2:23", url: "" },
+  { id: 3, title: "Kya Baat Hai", artist: "Bintu Pabra, Manisha Sharma", duration: "3:10", url: "" },
+  { id: 4, title: "Teri Nazron K Sadqay", artist: "Zuhaib Sheikh", duration: "2:53", url: "" },
+  { id: 5, title: "Tu Mil Jaaye", artist: "Sachin-Jigar, Arijit Singh", duration: "3:20", url: "" },
+  { id: 6, title: "Seet Lehar", artist: "Shiva Choudhary, Filmy, Riyaazi", duration: "2:58", url: "" },
+  { id: 7, title: "Original audio", artist: "jani_is_liv", duration: "0:43", url: "" },
+];
 
-function aiGenerateBio(name, city, vibe) {
-  const n = name || "Social Explorer";
-  const c = city ? `from ${city}` : "Dreamer";
-  const v = vibe || "Good vibes & positivity";
-  const options = [
-    `${n} • ${c} ✨ | ${v} | Love Junction`,
-    `📍 ${c} | 💙 ${v} | Living in the moment`,
-    `${n} 💫 | ${v} | Always exploring new places`
-  ];
-  return options[Math.floor(Math.random() * options.length)];
-}
-
-function aiSuggestUsernames(name) {
-  const base = (name || "user").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return [`${base}.lj`, `${base}_official`, `real.${base}`, `${base}${Math.floor(10 + Math.random() * 89)}`];
-}
-
-function aiDetectToxicity(text) {
-  const bad = ["scam", "spam", "hack", "abuse", "hate", "fake", "fraud", "idiot", "badword"];
-  const found = bad.filter((w) => (text || "").toLowerCase().includes(w));
-  return { flagged: found.length > 0, words: found };
-}
+const VIDEO_FILTERS = [
+  { name: "Normal", css: "none" },
+  { name: "Clarendon", css: "contrast(1.2) saturate(1.35)" },
+  { name: "Gingham", css: "brightness(1.05) hue-rotate(-10deg)" },
+  { name: "Moon", css: "grayscale(1) contrast(1.1) brightness(1.1)" },
+  { name: "Lark", css: "contrast(0.9) brightness(1.15) saturate(1.1)" },
+  { name: "Reyes", css: "sepia(0.22) contrast(0.85) brightness(1.1) saturate(0.75)" },
+  { name: "Juno", css: "saturate(1.4) contrast(1.1)" },
+  { name: "Slumber", css: "sepia(0.35) saturate(0.85) contrast(0.9) brightness(0.95)" },
+  { name: "Crema", css: "sepia(0.18) contrast(0.95) brightness(1.05) saturate(0.95)" },
+  { name: "Ludwig", css: "contrast(1.1) brightness(1.05) saturate(1.1)" },
+  { name: "Aden", css: "sepia(0.2) contrast(0.85) brightness(1.2) saturate(0.85) hue-rotate(-20deg)" },
+  { name: "Perpetua", css: "contrast(1.05) brightness(1.05) saturate(1.1) hue-rotate(-5deg)" },
+  { name: "Mayfair", css: "contrast(1.1) saturate(1.15)" },
+  { name: "Rise", css: "brightness(1.15) sepia(0.15) saturate(1.1)" },
+];
 
 function App() {
   const navigate = useNavigate();
@@ -120,7 +112,8 @@ function App() {
   const [matchList, setMatchList] = useState([]);
   const [me, setMe] = useState({
     name: "", username: "", display_name: "", city: "", bio: "",
-    gender: "", avatar_url: "", is_banned: false, is_private: false
+    gender: "", avatar_url: "", is_banned: false, is_private: false,
+    note_text: ""
   });
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
@@ -145,7 +138,6 @@ function App() {
   const [chatMeta, setChatMeta] = useState({});
   const [onlineIds, setOnlineIds] = useState([]);
   const [readMsgIds, setReadMsgIds] = useState([]);
-  const [chatAiSuggestions, setChatAiSuggestions] = useState([]);
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
@@ -156,11 +148,8 @@ function App() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [adminTab, setAdminTab] = useState("users");
   const [adminSearch, setAdminSearch] = useState("");
-  const [adminAiQuery, setAdminAiQuery] = useState("");
-  const [adminAiAnswer, setAdminAiAnswer] = useState("");
 
   const [feedPosts, setFeedPosts] = useState([]);
-  const [feedFilter, setFeedFilter] = useState("all");
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
   const [feedHasMore, setFeedHasMore] = useState(true);
   const [following, setFollowing] = useState([]);
@@ -207,6 +196,12 @@ function App() {
   const [postLocation, setPostLocation] = useState("");
   const [uploadingPost, setUploadingPost] = useState(false);
 
+  // Notes Modal (Messages page)
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [notesList, setNotesList] = useState([]);
+
+  // Video Editor
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorFile, setEditorFile] = useState(null);
   const [editorUrl, setEditorUrl] = useState("");
@@ -219,10 +214,13 @@ function App() {
   const [editorCaption, setEditorCaption] = useState("");
   const [editorMusic, setEditorMusic] = useState("");
   const [editorOriginalVol, setEditorOriginalVol] = useState(100);
+  const [editorMusicVol, setEditorMusicVol] = useState(80);
   const [editorTextOverlay, setEditorTextOverlay] = useState("");
   const [editorRecording, setEditorRecording] = useState(false);
+  const [musicSearch, setMusicSearch] = useState("");
   const editorVideoRef = useRef(null);
 
+  // Permissions & Privacy Security
   const [permissionsModal, setPermissionsModal] = useState(false);
   const [appPermissions, setAppPermissions] = useState({
     camera: false, photos: true, microphone: false, notifications: true
@@ -232,6 +230,7 @@ function App() {
   const [msgControl, setMsgControl] = useState("Everyone");
   const [commentControl, setCommentControl] = useState("Everyone");
   const [shareModalData, setShareModalData] = useState(null);
+  const [settingsSub, setSettingsSub] = useState(null);
 
   const [openMenu, setOpenMenu] = useState(null);
   const [fullImage, setFullImage] = useState(null);
@@ -240,6 +239,13 @@ function App() {
   const page = location.pathname.startsWith("/user/") ? "userprofile"
     : location.pathname.startsWith("/post/") ? "postview"
     : (location.pathname.replace("/", "") || "auth");
+
+  // Auto-hide okMsg / msg after 4 sec
+  useEffect(() => {
+    if (!okMsg && !msg) return;
+    const t = setTimeout(() => { setOkMsg(""); setMsg(""); }, 4000);
+    return () => clearTimeout(t);
+  }, [okMsg, msg]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -270,7 +276,7 @@ function App() {
   useEffect(() => {
     if (!user) return;
     if (page === "discover") { loadTrending(); loadSuggested(); }
-    if (page === "matches") loadMatches();
+    if (page === "matches") { loadMatches(); loadNotes(); }
     if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadSavedReels(); loadSavedPosts(); loadFollowing(); }
     if (page === "admin") loadAdmin();
     if (page === "home") { loadFeed(true); loadStories(); }
@@ -280,7 +286,7 @@ function App() {
     if (page === "postview" && urlPostId) loadPostView(urlPostId);
     if (page === "privacy_security") { loadProfile(); loadBlockedUsers(); }
     // eslint-disable-next-line
-  }, [page, user, urlUserId, urlPostId, feedFilter]);
+  }, [page, user, urlUserId, urlPostId]);
 
   useEffect(() => {
     if (page !== "home") return;
@@ -330,7 +336,7 @@ function App() {
 
   const go = (p) => {
     setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null);
-    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false);
+    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false); setSettingsSub(null);
     navigate("/" + p);
   };
 
@@ -378,7 +384,7 @@ function App() {
     setBusy(false);
     setOtpStage(false);
     setPendingSignup(null);
-    setOkMsg("Email verified successfully! Welcome to Love Junction.");
+    setOkMsg("Email verified successfully!");
     if (!user) go("auth"); else go("profile");
   };
 
@@ -406,7 +412,8 @@ function App() {
       name: data.name || "", username: data.username || "", display_name: data.display_name || "",
       age: data.age || "", city: data.city || "", bio: data.bio || "",
       gender: data.gender || "", avatar_url: data.avatar_url || "",
-      is_banned: data.is_banned || false, is_private: data.is_private || false
+      is_banned: data.is_banned || false, is_private: data.is_private || false,
+      note_text: data.note_text || ""
     });
   };
 
@@ -468,7 +475,6 @@ function App() {
       setOkMsg("Camera permission granted.");
     } catch {
       setAppPermissions((p) => ({ ...p, camera: true }));
-      setOkMsg("Camera access enabled.");
     }
   };
 
@@ -482,7 +488,6 @@ function App() {
       setOkMsg("Microphone permission granted.");
     } catch {
       setAppPermissions((p) => ({ ...p, microphone: true }));
-      setOkMsg("Microphone access enabled.");
     }
   };
 
@@ -490,7 +495,7 @@ function App() {
   const shareProfileLink = async (uid) => {
     const url = window.location.origin + "/user/" + uid;
     if (navigator.share) {
-      try { await navigator.share({ title: "Love Junction Profile", text: "Check out my profile on Love Junction!", url }); setOkMsg("Profile shared successfully!"); return; } catch {}
+      try { await navigator.share({ title: "Love Junction Profile", text: "Check out my profile on Love Junction!", url }); setOkMsg("Profile shared!"); return; } catch {}
     }
     setShareModalData({ title: "Share Profile", url });
   };
@@ -613,37 +618,24 @@ function App() {
       .select("id, user_id, caption, image_url, location, created_at, views, post_type")
       .order("created_at", { ascending: false });
 
-    if (feedFilter === "following" && following.length > 0) {
-      query = query.in("user_id", [...following, user.id]);
-    }
-
     const from = reset ? 0 : feedPosts.length;
     const { data, error } = await query.range(from, from + 19);
     if (error) { setBusy(false); setFeedLoadingMore(false); return setMsg(error.message); }
 
-    let list = data || [];
-    if (feedFilter === "all" && reset) {
-      list = [...list].sort((a, b) => {
-        const scoreA = (a.views || 0) * 2 + (likedByMe.includes(a.id) ? 20 : 0) + (following.includes(a.user_id) ? 15 : 0);
-        const scoreB = (b.views || 0) * 2 + (likedByMe.includes(b.id) ? 20 : 0) + (following.includes(b.user_id) ? 15 : 0);
-        return scoreB - scoreA;
-      });
-    }
+    if (reset) setFeedPosts(data || []);
+    else setFeedPosts((old) => [...old, ...(data || [])]);
+    setFeedHasMore((data || []).length === 20);
 
-    if (reset) setFeedPosts(list);
-    else setFeedPosts((old) => [...old, ...list]);
-    setFeedHasMore(list.length === 20);
-
-    const ids = [...new Set(list.map((p) => p.user_id))];
+    const ids = [...new Set((data || []).map((p) => p.user_id))];
     let profilesMap = {};
     if (ids.length > 0) {
       const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
       (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
     }
     if (reset) {
-      setFeedPosts(list.map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} })));
-      if (list.length > 0) {
-        const postIds = list.map((p) => p.id);
+      setFeedPosts((data || []).map((p) => ({ ...p, profile: profilesMap[p.user_id] || {} })));
+      if ((data || []).length > 0) {
+        const postIds = data.map((p) => p.id);
         const { data: likes } = await supabase.from("post_likes").select("post_id, user_id").in("post_id", postIds);
         const counts = {}; const mine = [];
         (likes || []).forEach((l) => {
@@ -654,6 +646,31 @@ function App() {
       }
     }
     setBusy(false); setFeedLoadingMore(false);
+  };
+
+  // Notes (Messages page)
+  const loadNotes = async () => {
+    if (!user) return;
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const ids = [user.id, ...(f1 || []).map((r) => r.following)];
+    const { data } = await supabase.from("profiles")
+      .select("id, username, name, display_name, avatar_url, note_text, note_expires_at")
+      .in("id", ids);
+    const now = Date.now();
+    const valid = (data || []).filter((p) => p.note_text && (!p.note_expires_at || new Date(p.note_expires_at).getTime() > now));
+    setNotesList(valid);
+  };
+
+  const saveNote = async () => {
+    const text = noteDraft.trim();
+    if (!text) return;
+    const exp = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { error } = await supabase.from("profiles").update({ note_text: text, note_expires_at: exp }).eq("id", user.id);
+    if (error) return setMsg("Run SQL to enable Notes.");
+    setMe((m) => ({ ...m, note_text: text }));
+    setNoteModalOpen(false);
+    setOkMsg("Note shared!");
+    loadNotes();
   };
 
   // Create & Editor
@@ -803,7 +820,6 @@ function App() {
   const addComment = async (postId) => {
     if (!commentText.trim()) return;
     const body = commentText.trim(); setCommentText("");
-    if (aiDetectToxicity(body).flagged) return setMsg("Your comment violates community guidelines.");
     const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: user.id, body });
     if (error) return setMsg(error.message);
     const post = feedPosts.find((p) => p.id === postId);
@@ -904,7 +920,7 @@ function App() {
     if (reason === null) return;
     const { error } = await supabase.from("reports").insert({ reporter: user.id, reported: p.id, reason: reason.trim() });
     if (error) return setMsg(error.message);
-    setOkMsg("Report submitted. Our team will review it.");
+    setOkMsg("Report submitted.");
   };
 
   const blockUser = async (p) => {
@@ -1006,9 +1022,8 @@ function App() {
   };
 
   const openChat = (p) => {
-    if (!appPermissions.microphone && !appPermissions.camera) setPermissionsModal(true);
     setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null);
-    setChatAiSuggestions([]); setOpenMenu(null); go("chat");
+    setOpenMenu(null); go("chat");
   };
 
   const loadChat = async (otherId) => {
@@ -1060,16 +1075,6 @@ function App() {
     const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", user.id);
     const readIds = (reads || []).map((r) => r.message_id);
     setUnreadCount(msgs.filter((m) => !readIds.includes(m.id)).length);
-  };
-
-  const generateChatAiReplies = () => {
-    setChatAiSuggestions([
-      "Hey! How are you doing?",
-      "Nice to connect with you!",
-      "Tell me more about that!",
-      "That sounds awesome! 🔥"
-    ]);
-    setOkMsg("AI Smart Replies generated!");
   };
 
   // Admin
@@ -1127,15 +1132,6 @@ function App() {
     await supabase.from("reels").delete().eq("id", reelId);
     await logAdminAction("delete_reel", "reel", reelId, "Deleted reel");
     setOkMsg("Reel deleted."); loadAdmin();
-  };
-
-  const runAdminAiAssistant = () => {
-    const q = adminAiQuery.trim().toLowerCase();
-    if (!q) return;
-    if (q.includes("user")) setAdminAiAnswer(`Total registered users: ${adminStats.users}. Banned accounts: ${adminStats.banned}.`);
-    else if (q.includes("post")) setAdminAiAnswer(`Total posts: ${adminStats.posts}. Total reels: ${adminStats.reels}.`);
-    else if (q.includes("report") || q.includes("flag")) setAdminAiAnswer(`Total reports: ${adminStats.reports}. AI Moderation flagged ${adminPosts.filter((p) => aiDetectToxicity(p.caption).flagged).length} posts for review.`);
-    else setAdminAiAnswer(`Platform Health: ${adminStats.users} users, ${adminStats.posts} posts, ${adminStats.reels} reels, ${adminStats.reports} reports.`);
   };
 
   const loadOtherProfile = async (uid) => {
@@ -1444,16 +1440,18 @@ function App() {
           </div>
         )}
 
+        {/* HOME PAGE (Clean Instagram Style - No AI Tabs, No Create Box) */}
         {page === "home" && (
           <main className="hero">
             {message}{okMessage}
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "8px 4px 14px", borderBottom: "1px solid #efefef", marginBottom: 12 }}>
               <div style={{ textAlign: "center", minWidth: 68 }}>
-                <label style={{ cursor: "pointer" }} onClick={() => setPermissionsModal(true)}>
+                <label style={{ cursor: "pointer" }}>
                   <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
                     {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <User size={26} color="#737373" />}
                     <span style={{ position: "absolute", bottom: 0, right: 0, width: 20, height: 20, borderRadius: "50%", background: "#0095f6", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff" }}><Plus size={12} /></span>
                   </div>
+                  <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCreateMediaSelected(f, "STORY"); }} />
                 </label>
                 <div style={{ fontSize: 11, marginTop: 4, color: "#111" }}>Your story</div>
               </div>
@@ -1465,15 +1463,6 @@ function App() {
                   </div>
                 </div>
               ))}
-            </div>
-
-            <div className="ig-tabs" style={{ marginBottom: 14, border: "none" }}>
-              <button className={feedFilter === "all" ? "active" : ""} onClick={() => { setFeedFilter("all"); loadFeed(true); }}>
-                <Sparkles size={15} style={{ marginRight: 5 }} /> For You (AI)
-              </button>
-              <button className={feedFilter === "following" ? "active" : ""} onClick={() => { setFeedFilter("following"); loadFeed(true); }}>
-                Following
-              </button>
             </div>
 
             {busy && feedPosts.length === 0 && <p style={{ textAlign: "center", color: "#737373" }}>Loading feed...</p>}
@@ -1570,7 +1559,7 @@ function App() {
           </main>
         )}
 
-        {/* LIKES / NOTIFICATIONS */}
+        {/* NOTIFICATIONS / ACTIVITY PAGE */}
         {page === "likes" && (
           <main className="hero" style={{ maxWidth: 600, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -1702,7 +1691,7 @@ function App() {
           </main>
         )}
 
-        {/* MESSAGES INBOX */}
+        {/* MESSAGES INBOX WITH WORKING NOTES (No Map Icon) */}
         {page === "matches" && (
           <main className="hero" style={{ maxWidth: 600, paddingTop: 8, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -1714,14 +1703,29 @@ function App() {
             </div>
             <input type="text" placeholder="Search messages" style={{ marginBottom: 14 }} />
             {message}{okMessage}
+
+            {/* Notes Row (Functional) */}
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 0 14px" }}>
               <div style={{ textAlign: "center", minWidth: 74 }}>
-                <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
-                  <Plus size={24} />
+                <div onClick={() => { setNoteDraft(me.note_text || ""); setNoteModalOpen(true); }} style={{ cursor: "pointer" }}>
+                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", position: "relative" }}>
+                    {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <Plus size={24} />}
+                  </div>
                 </div>
-                <div style={{ fontSize: 12, marginTop: 4 }}>Your note</div>
+                <div style={{ fontSize: 12, marginTop: 4 }}>{me.note_text ? me.note_text.slice(0, 16) : "Your note"}</div>
               </div>
+              {notesList.filter((n) => n.id !== user.id).map((n) => (
+                <div key={n.id} style={{ textAlign: "center", minWidth: 74 }}>
+                  <div style={{ width: 62, height: 62, borderRadius: "50%", margin: "0 auto", padding: 2, background: "linear-gradient(45deg,#f09433,#dc2743,#bc1888)" }}>
+                    <Avatar url={n.avatar_url} size={56} />
+                  </div>
+                  <div style={{ fontSize: 11, marginTop: 3, color: "#111", maxWidth: 72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {n.note_text}
+                  </div>
+                </div>
+              ))}
             </div>
+
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Messages</h3>
               <span style={{ color: "#0095f6", fontWeight: 600, fontSize: 14 }}>Requests</span>
@@ -1784,10 +1788,7 @@ function App() {
                   {typing ? <span style={{ color: "#0095f6" }}>typing...</span> : (onlineIds.includes(chatWith.id) ? "Active now" : "Offline")}
                 </div>
               </div>
-              <button onClick={generateChatAiReplies} title="AI Smart Reply" style={{ marginLeft: "auto", background: "transparent", border: "none", color: "#0095f6", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700 }}>
-                <Sparkles size={16} /> AI Reply
-              </button>
-              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ background: "transparent", border: "none", color: "#111" }}>
+              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "#111" }}>
                 <MoreHorizontal size={22} />
               </button>
               {openMenu === "chat" && (
@@ -1840,15 +1841,6 @@ function App() {
               })}
               <div ref={endRef} />
             </div>
-            {chatAiSuggestions.length > 0 && (
-              <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "6px 12px", borderTop: "1px solid #efefef" }}>
-                {chatAiSuggestions.map((s, idx) => (
-                  <button key={idx} className="ig-edit-btn" style={{ whiteSpace: "nowrap", fontSize: 12 }} onClick={() => { setChatText(s); setChatAiSuggestions([]); }}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
             <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid #efefef" }}>
               <label style={{ cursor: "pointer", display: "flex", alignItems: "center", color: "#111" }}>
                 <Camera size={24} />
@@ -1866,7 +1858,7 @@ function App() {
           </main>
         )}
 
-        {/* PROFILE PAGE WITH VIEWS BADGE + THREE-DOT MENU */}
+        {/* PROFILE PAGE */}
         {page === "profile" && (
           <main className="hero" style={{ maxWidth: 935, position: "relative" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -1877,7 +1869,7 @@ function App() {
                 {me.username || "user"} <ChevronDown size={16} />
               </div>
               <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <button onClick={() => go("settings")} style={{ background: "transparent", border: "none", color: "#111" }}>
+                <button onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")} style={{ background: "transparent", border: "none", color: "#111" }}>
                   <Menu size={24} />
                 </button>
               </div>
@@ -1934,18 +1926,12 @@ function App() {
                 <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Edit Profile</h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   <input type="text" value={me.display_name} onChange={(e) => setMe({ ...me, display_name: e.target.value })} placeholder="Display Name" />
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <input type="text" value={me.username} onChange={(e) => setMe({ ...me, username: e.target.value })} placeholder="username" />
-                    <button className="ig-edit-btn" onClick={() => { const sugs = aiSuggestUsernames(me.display_name || me.name); setMe({ ...me, username: sugs[0] }); setOkMsg("AI suggested username: " + sugs[0]); }}><Wand2 size={14} /> AI</button>
-                  </div>
+                  <input type="text" value={me.username} onChange={(e) => setMe({ ...me, username: e.target.value })} placeholder="username" />
                   <input type="text" value={me.city} onChange={(e) => setMe({ ...me, city: e.target.value })} placeholder="City" />
                   <select value={me.gender} onChange={(e) => setMe({ ...me, gender: e.target.value })}>
                     <option value="">Select Gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
                   </select>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <input type="text" value={me.bio} onChange={(e) => setMe({ ...me, bio: e.target.value })} placeholder="Write your bio..." />
-                    <button className="ig-edit-btn" onClick={() => { const b = aiGenerateBio(me.display_name || me.name, me.city, "Good vibes"); setMe({ ...me, bio: b }); setOkMsg("AI Bio generated!"); }}><Sparkles size={14} /> AI Bio</button>
-                  </div>
+                  <input type="text" value={me.bio} onChange={(e) => setMe({ ...me, bio: e.target.value })} placeholder="Write your bio..." />
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid #efefef" }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>Private Account</div>
@@ -1964,7 +1950,6 @@ function App() {
               <button className={profileTab === "saved" ? "active" : ""} onClick={() => setProfileTab("saved")}><Bookmark size={22} /></button>
             </div>
 
-            {/* GRID TAB WITH VIEWS BADGE AND 3-DOT MENU */}
             {profileTab === "grid" && (
               myPosts.length === 0 ? (
                 <div className="ig-empty">
@@ -1984,13 +1969,7 @@ function App() {
                         ) : (
                           <div style={{ padding: 8, fontSize: 12 }}>{p.caption || "Post"}</div>
                         )}
-                        {/* Instagram-style Views Badge */}
-                        <span style={{
-                          position: "absolute", bottom: 6, left: 6,
-                          display: "inline-flex", alignItems: "center", gap: 4,
-                          background: "rgba(0,0,0,0.65)", color: "#fff",
-                          fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8
-                        }}>
+                        <span style={{ position: "absolute", bottom: 6, left: 6, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8 }}>
                           <Play size={10} fill="#fff" color="#fff" /> {formatViews(p.views || 0)}
                         </span>
                       </div>
@@ -2061,7 +2040,7 @@ function App() {
           </main>
         )}
 
-        {/* OTHER USER PROFILE WITH VIEWS BADGE + PRIVATE LOCK */}
+        {/* OTHER USER PROFILE */}
         {page === "userprofile" && (
           <main className="hero" style={{ maxWidth: 935, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
@@ -2123,12 +2102,7 @@ function App() {
                         ) : (
                           <div style={{ padding: 8, fontSize: 12 }}>{p.caption || "Post"}</div>
                         )}
-                        <span style={{
-                          position: "absolute", bottom: 6, left: 6,
-                          display: "inline-flex", alignItems: "center", gap: 4,
-                          background: "rgba(0,0,0,0.65)", color: "#fff",
-                          fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8
-                        }}>
+                        <span style={{ position: "absolute", bottom: 6, left: 6, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8 }}>
                           <Play size={10} fill="#fff" color="#fff" /> {formatViews(p.views || 0)}
                         </span>
                       </div>
@@ -2217,7 +2191,7 @@ function App() {
           </main>
         )}
 
-        {/* PRIVACY & SECURITY PAGE (100% English) */}
+        {/* PRIVACY & SECURITY PAGE */}
         {page === "privacy_security" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
             <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
@@ -2367,15 +2341,6 @@ function App() {
               ))}
             </div>
 
-            <div className="post" style={{ marginBottom: 14 }}>
-              <b style={{ display: "flex", alignItems: "center", gap: 6 }}><Sparkles size={16} color="#0095f6" /> AI Admin Assistant</b>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <input type="text" placeholder="Ask AI: users, posts, reports..." value={adminAiQuery} onChange={(e) => setAdminAiQuery(e.target.value)} />
-                <button className="start" onClick={runAdminAiAssistant}>Ask</button>
-              </div>
-              {adminAiAnswer && <div style={{ marginTop: 8, fontSize: 13, background: "#f0f8ff", padding: 8, borderRadius: 8 }}>{adminAiAnswer}</div>}
-            </div>
-
             <div className="ig-tabs" style={{ marginBottom: 12 }}>
               {["users", "posts", "reels", "reports", "audit"].map((t) => (
                 <button key={t} className={adminTab === t ? "active" : ""} onClick={() => setAdminTab(t)} style={{ textTransform: "capitalize" }}>{t}</button>
@@ -2398,18 +2363,12 @@ function App() {
               </div>
             ))}
 
-            {adminTab === "posts" && adminPosts.filter((p) => !adminSearch || (p.caption || "").toLowerCase().includes(adminSearch.toLowerCase())).map((p) => {
-              const tox = aiDetectToxicity(p.caption);
-              return (
-                <div key={p.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <div style={{ flex: 1 }}>
-                    <b style={{ fontSize: 13 }}>{p.caption || "(No caption)"}</b>
-                    {tox.flagged && <span style={{ color: "#ed4956", fontSize: 11, marginLeft: 6 }}>AI Flagged: {tox.words.join(", ")}</span>}
-                  </div>
-                  <button className="ig-edit-btn" style={{ background: "#ed4956", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeletePost(p.id)}>Delete</button>
-                </div>
-              );
-            })}
+            {adminTab === "posts" && adminPosts.filter((p) => !adminSearch || (p.caption || "").toLowerCase().includes(adminSearch.toLowerCase())).map((p) => (
+              <div key={p.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{p.caption || "(No caption)"}</b></div>
+                <button className="ig-edit-btn" style={{ background: "#ed4956", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeletePost(p.id)}>Delete</button>
+              </div>
+            ))}
 
             {adminTab === "reels" && adminReels.map((r) => (
               <div key={r.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -2464,7 +2423,7 @@ function App() {
             <h3 style={{ textAlign: "center", margin: "0 0 14px", fontSize: 16 }}>Create</h3>
             {[
               { label: "Reel", icon: Clapperboard, tab: "REELS", accept: "video/*" },
-              { label: "Edits (AI Video Editor)", icon: Video, tab: "REELS", accept: "video/*" },
+              { label: "Edits (Video Editor)", icon: Video, tab: "REELS", accept: "video/*" },
               { label: "Post", icon: Grid3x3, tab: "POST", accept: "image/*,video/*" },
               { label: "Story", icon: Plus, tab: "STORY", accept: "image/*,video/*" },
               { label: "Instants", icon: Camera, tab: "INSTANTS", accept: "image/*,video/*" },
@@ -2477,6 +2436,18 @@ function App() {
               </label>
             ))}
             <button className="ig-edit-btn" style={{ width: "100%", marginTop: 14 }} onClick={() => setCreateSheetOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {/* NOTE MODAL */}
+      {noteModalOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setNoteModalOpen(false)}>
+          <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 10px", textAlign: "center" }}>Share a Note</h3>
+            <input type="text" maxLength={60} placeholder="Today's vibe..." value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} style={{ marginBottom: 12 }} />
+            <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={saveNote}>Share Note</button>
+            <button className="ig-edit-btn" style={{ width: "100%" }} onClick={() => setNoteModalOpen(false)}>Cancel</button>
           </div>
         </div>
       )}
@@ -2499,21 +2470,18 @@ function App() {
             )}
           </div>
           <div style={{ background: "#fff", color: "#111", borderRadius: "16px 16px 0 0", padding: 16 }}>
-            <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-              <button className="ig-edit-btn" onClick={() => { setPostCaption(aiGenerateCaption("new post")); setOkMsg("AI Caption generated!"); }}><Sparkles size={15} /> AI Caption & Hashtags</button>
-            </div>
             <input type="text" placeholder="Write a caption... Use #hashtags" value={postCaption} onChange={(e) => setPostCaption(e.target.value)} style={{ marginBottom: 8 }} />
             <input type="text" placeholder="Add location (optional)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} />
           </div>
         </div>
       )}
 
-      {/* INSTAGRAM EDITS VIDEO EDITOR */}
+      {/* VIDEO EDITOR WITH WORKING FILTERS, SONG PICKER, VOLUME SLIDER */}
       {editorOpen && (
         <div className="editor-dark">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
             <button onClick={() => { setEditorOpen(false); setEditorFile(null); }} style={{ background: "rgba(255,255,255,0.14)", border: "none", color: "#fff", borderRadius: "50%", width: 36, height: 36 }}><ChevronDown size={22} /></button>
-            <span className="editor-pill"><Sparkles size={14} /> Try Edits AI</span>
+            <span className="editor-pill">Try Edits</span>
             <button onClick={publishFromEditor} disabled={uploadingPost} style={{ background: "#3b82f6", border: "none", color: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>
               <ArrowLeft size={20} style={{ transform: "rotate(180deg)" }} />
             </button>
@@ -2529,18 +2497,22 @@ function App() {
                 autoPlay={editorPlaying}
                 style={{
                   width: "100%", height: "100%", objectFit: "cover",
-                  filter: editorFilter === "Fade" ? "brightness(1.1) contrast(0.9)"
-                    : editorFilter === "Paris" ? "sepia(0.25) contrast(1.1)"
-                    : editorFilter === "Simple" ? "grayscale(0.3)"
-                    : editorFilter === "Los Angeles" ? "saturate(1.3) hue-rotate(-10deg)" : "none",
-                  opacity: editorEffect === "Starry Night" ? 0.92 : 1
+                  filter: (VIDEO_FILTERS.find((f) => f.name === editorFilter) || VIDEO_FILTERS[0]).css
                 }}
                 onTimeUpdate={(e) => setEditorTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => setEditorDuration(e.currentTarget.duration || 10)}
+                onLoadedMetadata={(e) => {
+                  setEditorDuration(e.currentTarget.duration || 10);
+                  e.currentTarget.volume = editorOriginalVol / 100;
+                }}
               />
               {editorTextOverlay && (
                 <div style={{ position: "absolute", bottom: 24, left: 12, right: 12, textAlign: "center", fontSize: 20, fontWeight: 800, color: "#fff", textShadow: "0 2px 6px rgba(0,0,0,0.8)" }}>
                   {editorTextOverlay}
+                </div>
+              )}
+              {editorMusic && (
+                <div style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 10px", borderRadius: 12, fontSize: 11 }}>
+                  ♪ {editorMusic}
                 </div>
               )}
             </div>
@@ -2564,16 +2536,22 @@ function App() {
               <button onClick={() => setCreateSheetOpen(true)} style={{ background: "#444", border: "none", color: "#fff", borderRadius: 6, padding: "3px 8px" }}>+ Clip</button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-              <button onClick={() => setEditorTool("audio")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>+ Add audio {editorMusic ? `(${editorMusic})` : ""}</button>
-              <button onClick={() => setEditorTool("text")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>+ Add text {editorTextOverlay ? `(${editorTextOverlay.slice(0, 14)})` : ""}</button>
+              <button onClick={() => setEditorTool("audio")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>
+                + Add audio {editorMusic ? `(${editorMusic})` : ""}
+              </button>
+              <button onClick={() => setEditorTool("text")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>
+                + Add text {editorTextOverlay ? `(${editorTextOverlay.slice(0, 14)})` : ""}
+              </button>
             </div>
           </div>
 
           {editorTool === "filters" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 10 }}>
-                {["Normal", "Fade", "Paris", "Simple", "Los Angeles"].map((f) => (
-                  <button key={f} className={`editor-chip ${editorFilter === f ? "active" : ""}`} onClick={() => setEditorFilter(f)}>{f}</button>
+                {VIDEO_FILTERS.map((f) => (
+                  <button key={f.name} className={`editor-chip ${editorFilter === f.name ? "active" : ""}`} onClick={() => setEditorFilter(f.name)}>
+                    {f.name}
+                  </button>
                 ))}
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -2598,7 +2576,7 @@ function App() {
           {editorTool === "voice" && (
             <div className="editor-sheet" style={{ marginBottom: 8, textAlign: "center" }}>
               <div style={{ fontSize: 12, color: "#aaa", marginBottom: 8 }}>Voiceover Recorder</div>
-              <button onClick={() => { setEditorRecording(!editorRecording); setEditorTextOverlay(editorRecording ? "" : "AI Voiceover Active"); }}
+              <button onClick={() => { setEditorRecording(!editorRecording); setEditorTextOverlay(editorRecording ? "" : "Voiceover Active"); }}
                 style={{ width: 54, height: 54, borderRadius: "50%", background: editorRecording ? "#ed4956" : "#fff", border: "4px solid #555", margin: "0 auto" }} />
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
                 <button onClick={() => { setEditorRecording(false); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Cancel</button>
@@ -2611,10 +2589,10 @@ function App() {
           {editorTool === "captions" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                <button className="editor-chip active" onClick={() => setEditorCaption(aiGenerateCaption("reel video"))}>✨ AI Auto Captions</button>
-                <button className="editor-chip" onClick={() => { if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(editorCaption || "Welcome to Love Junction"); window.speechSynthesis.speak(u); } }}>🎙️ AI Voiceover Speak</button>
+                <button className="editor-chip active" onClick={() => setEditorCaption("Captions added")}>Auto Captions</button>
+                <button className="editor-chip" onClick={() => { if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(editorCaption || "Welcome to Love Junction"); window.speechSynthesis.speak(u); } }}>Voiceover Speak</button>
               </div>
-              <input type="text" placeholder="Type or generate captions..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
+              <input type="text" placeholder="Type captions..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
               <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
           )}
@@ -2637,15 +2615,31 @@ function App() {
 
           {editorTool === "audio" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ fontSize: 12, color: "#aaa", marginBottom: 6 }}>Trending Audio & Music</div>
+              <input
+                type="text"
+                placeholder="Search music or artist..."
+                value={musicSearch}
+                onChange={(e) => setMusicSearch(e.target.value)}
+                style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444", marginBottom: 8 }}
+              />
               <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 8 }}>
-                {["Parichay - Amanraj Gill", "Das Mereya Dilbara", "Kya Baat Hai", "Teri Nazron K Sadqay", "Original audio"].map((song) => (
-                  <button key={song} className={`editor-chip ${editorMusic === song ? "active" : ""}`} onClick={() => setEditorMusic(song)}>{song}</button>
+                {MUSIC_TRACKS.filter((t) => !musicSearch || t.title.toLowerCase().includes(musicSearch.toLowerCase()) || t.artist.toLowerCase().includes(musicSearch.toLowerCase())).map((track) => (
+                  <button key={track.id} className={`editor-chip ${editorMusic === track.title ? "active" : ""}`} onClick={() => setEditorMusic(track.title)}>
+                    {track.title} • {track.artist}
+                  </button>
                 ))}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <span style={{ fontSize: 11 }}>Original Audio Vol:</span>
-                <input type="range" min="0" max="100" value={editorOriginalVol} onChange={(e) => setEditorOriginalVol(Number(e.target.value))} />
+                <input type="range" min="0" max="100" value={editorOriginalVol} onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setEditorOriginalVol(v);
+                  if (editorVideoRef.current) editorVideoRef.current.volume = v / 100;
+                }} />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11 }}>Music Vol:</span>
+                <input type="range" min="0" max="100" value={editorMusicVol} onChange={(e) => setEditorMusicVol(Number(e.target.value))} />
               </div>
               <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
@@ -2663,7 +2657,7 @@ function App() {
             <button className="editor-tool" onClick={() => setEditorTool("captions")}><FileText size={18} /><span>Captions</span></button>
             <button className="editor-tool" onClick={() => setEditorTool("sticker")}><Sticker size={18} /><span>Sticker</span></button>
             <button className="editor-tool" onClick={() => setEditorTool("filters")}><Filter size={18} /><span>Filters</span></button>
-            <button className="editor-tool" onClick={() => setEditorTool("effects")}><Sparkles size={18} /><span>Effects</span></button>
+            <button className="editor-tool" onClick={() => setEditorTool("effects")}><PlayCircle size={18} /><span>Effects</span></button>
             <button className="editor-tool" onClick={publishFromEditor}><Download size={18} /><span>Save</span></button>
           </div>
         </div>
@@ -2679,7 +2673,7 @@ function App() {
               <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>Facebook</a>
               <a href={`https://t.me/share/url?url=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>Telegram</a>
             </div>
-            <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={() => { navigator.clipboard?.writeText(shareModalData.url); setOkMsg("Link copied to clipboard!"); setShareModalData(null); }}>
+            <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={() => { navigator.clipboard?.writeText(shareModalData.url); setOkMsg("Link copied!"); setShareModalData(null); }}>
               <Copy size={15} /> Copy Link
             </button>
             <button className="ig-edit-btn" style={{ width: "100%" }} onClick={() => setShareModalData(null)}>Cancel</button>
@@ -2687,7 +2681,7 @@ function App() {
         </div>
       )}
 
-      {/* PERMISSIONS MODAL */}
+      {/* PERMISSIONS MODAL (Only opens manually) */}
       {permissionsModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2700, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setPermissionsModal(false)}>
           <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 380, textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
