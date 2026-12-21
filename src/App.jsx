@@ -6,7 +6,7 @@ import {
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
   Pencil, Check, Eye, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
-  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,bell
+  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,Bell
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
