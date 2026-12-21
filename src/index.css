@@ -247,9 +247,17 @@ footer {
 body {
   overflow-x: hidden;
 }
-@keyframes pop {
-  0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
-  40%  { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
-  70%  { transform: translate(-50%, -50%) scale(1);   opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+button { color: inherit; }
+.ig-edit-btn {
+  background: #efefef;
+  color: #111;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.ig-edit-btn svg { color: #111; }
+.ig-tabs button.active { color: #111; border-bottom: 2px solid #111; }
+.ig-bottom-nav button.active { color: #111; }
+.ig-side-item { color: #111; }

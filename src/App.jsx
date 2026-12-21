@@ -4,7 +4,8 @@ import {
   Home, Search, Clapperboard, Heart, User, Bell, Send, Shield, LogOut,
   Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play,
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
-  Pencil, Check, Eye, ThumbsUp, Smile
+  Pencil, Check, Eye, Smile, Repeat, ChevronRight, Menu, MapPin as MapIcon,
+  Clock, Activity, Globe, Users, Star, Sliders
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -16,16 +17,24 @@ function formatViews(num) {
   return String(num);
 }
 
-function Avatar({ url, size = 80 }) {
-  return url ? (
-    <img src={url} alt="avatar" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "3px solid #9c27b0", marginBottom: 8 }} />
+function Avatar({ url, size = 80, ring = false }) {
+  const inner = url ? (
+    <img src={url} alt="avatar" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover" }} />
   ) : (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5, marginBottom: 8 }}>💜</div>
+    <div style={{ width: size, height: size, borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.5 }}>💜</div>
   );
+  if (ring) {
+    return (
+      <div style={{ width: size + 8, height: size + 8, borderRadius: "50%", padding: 3, background: "linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {inner}
+      </div>
+    );
+  }
+  return inner;
 }
 
-const menuBtnStyle = { background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", fontSize: 15 };
-const backBtnStyle = { background: "transparent", border: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", marginBottom: 10 };
+const menuBtnStyle = { background: "transparent", border: "none", padding: "10px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", fontSize: 15, color: "#111", whiteSpace: "nowrap" };
+const backBtnStyle = { background: "transparent", border: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", marginBottom: 10, color: "#111" };
 
 function App() {
   const navigate = useNavigate();
@@ -1097,14 +1106,14 @@ function App() {
         <div className="ig-topbar">
           <div className="ig-logo" onClick={() => go("home")}>Love Junction 💗</div>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <button className="ig-topbar-btn" onClick={() => go("matches")} style={{ position: "relative" }}>
+            <button className="ig-topbar-btn" onClick={() => go("matches")} style={{ position: "relative", color: "#111" }}>
               <Send size={22} />
               {unreadCount > 0 && (
                 <span style={{ position: "absolute", top: -4, right: -6, background: "#e91e63", color: "#fff",
                   fontSize: 10, padding: "1px 5px", borderRadius: 10, fontWeight: 700 }}>{unreadCount}</span>
               )}
             </button>
-            <button className="ig-topbar-btn" onClick={() => go("notifications")}><Bell size={22} /></button>
+            <button className="ig-topbar-btn" onClick={() => go("notifications")} style={{ color: "#111" }}><Bell size={22} /></button>
           </div>
         </div>
 
@@ -1133,8 +1142,8 @@ function App() {
                 )}
                 {stories.map((g) => (
                   <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 72 }} onClick={() => openStoryViewer(g, 0)}>
-                    <div style={{ width: 64, height: 64, borderRadius: "50%", padding: 3, background: "linear-gradient(45deg,#e91e63,#9c27b0)" }}>
-                      <Avatar url={g.user.avatar_url} size={58} />
+                    <div style={{ display: "inline-block" }}>
+                      <Avatar url={g.user.avatar_url} size={58} ring />
                     </div>
                     <small>{g.user.id === user.id ? "You" : (g.user.username || g.user.name?.split(" ")[0] || "User")}</small>
                   </div>
@@ -1182,7 +1191,7 @@ function App() {
                       {p.location && <small style={{ color: "#888", display: "flex", alignItems: "center", gap: 3 }}><MapPin size={12} /> {p.location}</small>}
                     </div>
                     <button onClick={() => setOpenMenu(openMenu === p.id ? null : p.id)}
-                      style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", padding: 4 }}>
+                      style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", padding: 4, color: "#111" }}>
                       <MoreHorizontal size={22} />
                     </button>
                     {openMenu === p.id && (
@@ -1219,10 +1228,10 @@ function App() {
                     </div>
                   ) : null}
                   <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
-                    <button onClick={() => toggleLike(p.id)} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Heart size={18} fill={liked ? "#e91e63" : "none"} color={liked ? "#e91e63" : "#333"} /> {count > 0 ? count : ""}
+                    <button onClick={() => toggleLike(p.id)} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "transparent", border: "none", cursor: "pointer", color: "#111" }}>
+                      <Heart size={18} fill={liked ? "#e91e63" : "none"} color={liked ? "#e91e63" : "#111"} /> {count > 0 ? count : ""}
                     </button>
-                    <button onClick={() => openCommentsFor(p.id)} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <button onClick={() => openCommentsFor(p.id)} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "transparent", border: "none", cursor: "pointer", color: "#111" }}>
                       <MessageCircle size={18} /> Comment
                     </button>
                     <span style={{ fontSize: 12, color: "#888", marginLeft: "auto", display: "flex", alignItems: "center", gap: 3 }}>
@@ -1352,36 +1361,56 @@ function App() {
 
         {/* MESSAGES */}
         {page === "matches" && (
-          <main className="hero" onTouchStart={(e) => { window.__swipeX2 = e.touches[0].clientX; }}
+          <main className="hero" style={{ background: "#fff" }} onTouchStart={(e) => { window.__swipeX2 = e.touches[0].clientX; }}
             onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - window.__swipeX2; if (dx > 80) go("home"); }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 600, margin: "0 auto" }}>
-              <button onClick={() => go("home")} style={backBtnStyle}><ArrowLeft size={22} /></button>
-              <h1 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}><Send size={24} /> Messages</h1>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", maxWidth: 600, margin: "0 auto" }}>
+              <h1 style={{ margin: 0, color: "#111", display: "flex", alignItems: "center", gap: 6 }}>{me.username || "user"} <ChevronRight size={20} /></h1>
+              <button style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }} onClick={() => go("discover")}><Pencil size={22} /></button>
+            </div>
+            <div style={{ maxWidth: 600, margin: "10px auto" }}>
+              <input type="text" placeholder="Search" style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "none", background: "#efefef", fontSize: 15, outline: "none" }} />
             </div>
             {message}{okMessage}
-            <div className="form">
+            <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "6px 0", maxWidth: 600, margin: "0 auto" }}>
+              <div style={{ textAlign: "center", minWidth: 78 }}>
+                <div style={{ width: 66, height: 66, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                  <Plus size={26} color="#111" />
+                </div>
+                <small style={{ color: "#111" }}>Your note</small>
+              </div>
+              <div style={{ textAlign: "center", minWidth: 78 }}>
+                <div style={{ width: 66, height: 66, borderRadius: "50%", background: "#dbeafe", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                  <MapIcon size={26} color="#2563eb" />
+                </div>
+                <small style={{ color: "#111" }}>Map</small>
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", maxWidth: 600, margin: "14px auto 6px" }}>
+              <h3 style={{ margin: 0, color: "#111" }}>Messages</h3>
+              <span style={{ color: "#3b82f6", fontWeight: 600 }}>Requests</span>
+            </div>
+            <div className="form" style={{ maxWidth: 600 }}>
               {busy && <p>Loading...</p>}
-              {!busy && matchList.length === 0 && <p>No conversations yet. Follow someone or start a chat!</p>}
+              {!busy && matchList.length === 0 && <p style={{ color: "#111" }}>No conversations yet.</p>}
               {matchList.map((m) => {
                 const meta = chatMeta[m.id] || {};
                 const online = onlineIds.includes(m.id);
                 return (
-                  <div key={m.id} className="post" style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }} onClick={() => openChat(m)}>
+                  <div key={m.id} className="post" style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer", color: "#111", background: "#fff" }} onClick={() => openChat(m)}>
                     <div style={{ position: "relative" }}>
-                      <Avatar url={m.avatar_url} size={54} />
+                      <Avatar url={m.avatar_url} size={54} ring />
                       {online && <span style={{ position: "absolute", bottom: 8, right: 2, width: 12, height: 12, borderRadius: "50%", background: "#22c55e", border: "2px solid #fff" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
-                      <b>@{m.username || m.name || "user"}{m.age ? ", " + m.age : ""}</b>
-                      <div style={{ fontSize: 12, color: "#888", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {meta.lastMsg || ("Say Hi")}
+                      <b>{m.username || m.name || "user"}</b>
+                      <div style={{ fontSize: 12, color: "#666", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {meta.lastMsg || "Say Hi"}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
                       {meta.time && <div style={{ fontSize: 10, color: "#aaa" }}>{meta.time}</div>}
-                      <span style={{ color: "#9c27b0", fontWeight: 700 }}>Chat ›</span>
                       {meta.unread > 0 && (
-                        <div style={{ background: "#e91e63", color: "#fff", fontSize: 10, borderRadius: 10, padding: "1px 6px", fontWeight: 700, marginTop: 4 }}>{meta.unread}</div>
+                        <div style={{ background: "#3b82f6", color: "#fff", fontSize: 10, borderRadius: 10, padding: "1px 6px", fontWeight: 700, marginTop: 4 }}>{meta.unread}</div>
                       )}
                     </div>
                   </div>
@@ -1396,19 +1425,14 @@ function App() {
           <main className="hero" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "#fff", zIndex: 999, display: "flex", flexDirection: "column", padding: 0, maxWidth: "100%" }}>
             {chatWith && (
               <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid #eee", background: "#fff" }}>
-                <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", cursor: "pointer" }}><ArrowLeft size={22} /></button>
-                <div style={{ position: "relative" }}>
-                  <Avatar url={chatWith.avatar_url} size={40} />
-                  {onlineIds.includes(chatWith.id) && <span style={{ position: "absolute", bottom: 6, right: 0, width: 10, height: 10, borderRadius: "50%", background: "#22c55e", border: "2px solid #fff" }} />}
-                </div>
+                <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }}><ArrowLeft size={22} /></button>
+                <Avatar url={chatWith.avatar_url} size={40} ring />
                 <div style={{ textAlign: "left" }}>
-                  <b style={{ fontSize: 16 }}>@{chatWith.username || chatWith.name || "chat"}</b>
-                  <div style={{ fontSize: 11, color: onlineIds.includes(chatWith.id) ? "#22c55e" : "#999" }}>
-                    {onlineIds.includes(chatWith.id) ? "Online" : "Offline"}
-                  </div>
+                  <b style={{ fontSize: 16, color: "#111" }}>{chatWith.username || chatWith.name || "chat"}</b>
+                  <div style={{ fontSize: 11, color: "#666" }}>@{chatWith.username || "user"}</div>
                 </div>
-                {typing && <span style={{ fontSize: 12, color: "#9c27b0", marginLeft: 6 }}>typing...</span>}
-                <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", padding: 4 }}>
+                {typing && <span style={{ fontSize: 12, color: "#3b82f6", marginLeft: 6 }}>typing...</span>}
+                <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", cursor: "pointer", padding: 4, color: "#111" }}>
                   <MoreHorizontal size={22} />
                 </button>
                 {openMenu === "chat" && (
@@ -1426,7 +1450,17 @@ function App() {
             {message && <div style={{ padding: "0 16px" }}>{message}</div>}
             {chatWith && (
               <>
-                <div style={{ flex: 1, overflowY: "auto", padding: "16px", background: "#fafafa" }}>
+                <div style={{ flex: 1, overflowY: "auto", padding: "16px", background: "#fff" }}>
+                  <div style={{ textAlign: "center", margin: "10px 0" }}>
+                    <Avatar url={chatWith.avatar_url} size={90} ring />
+                    <h3 style={{ margin: "8px 0 2px", color: "#111" }}>{chatWith.username || chatWith.name || "User"}</h3>
+                    <div style={{ color: "#666", fontSize: 13 }}>@{chatWith.username || "user"}</div>
+                    <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10 }}>
+                      <button style={{ padding: "8px 14px", borderRadius: 10, background: "#efefef", border: "none", color: "#111", fontWeight: 600 }} onClick={() => openUserProfile(chatWith)}>View profile</button>
+                      <button style={{ padding: "8px 14px", borderRadius: 10, background: "#efefef", border: "none", color: "#111", fontWeight: 600 }}>View community</button>
+                      <button style={{ padding: "8px 14px", borderRadius: 10, background: "#efefef", border: "none", color: "#111", fontWeight: 600 }}>Follow</button>
+                    </div>
+                  </div>
                   {chatMsgs.length === 0 && <p style={{ textAlign: "center", color: "#888" }}>Say hi!</p>}
                   {chatMsgs.map((m) => (
                     <div key={m.id} style={{ display: "flex", justifyContent: m.sender === user.id ? "flex-end" : "flex-start", margin: "8px 0" }}>
@@ -1437,7 +1471,7 @@ function App() {
                         </div>
                       ) : (
                         <div style={{ textAlign: m.sender === user.id ? "right" : "left", maxWidth: "78%" }}>
-                          <span style={{ display: "inline-block", background: m.sender === user.id ? "#9c27b0" : "#eee", color: m.sender === user.id ? "#fff" : "#333", padding: "10px 14px", borderRadius: 18, fontSize: 15, lineHeight: 1.4, whiteSpace: "pre-wrap", textAlign: "left" }}>{m.body}</span>
+                          <span style={{ display: "inline-block", background: m.sender === user.id ? "#7c3aed" : "#efefef", color: m.sender === user.id ? "#fff" : "#111", padding: "10px 14px", borderRadius: 18, fontSize: 15, lineHeight: 1.4, whiteSpace: "pre-wrap", textAlign: "left" }}>{m.body}</span>
                           <div style={{ fontSize: 10, color: "#aaa", marginTop: 2 }}>{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
                         </div>
                       )}
@@ -1447,14 +1481,16 @@ function App() {
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid #eee", background: "#fff" }}>
                   <label style={{ cursor: "pointer", display: "flex", alignItems: "center" }}>
-                    <Camera size={24} color="#9c27b0" />
+                    <Camera size={24} color="#111" />
                     <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
                   </label>
                   {chatImage && <span style={{ fontSize: 12 }}><button onClick={sendImage} disabled={chatUploading}>{chatUploading ? "..." : "Send"}</button></span>}
-                  <input type="text" placeholder="Type a message..." value={chatText} style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15, outline: "none" }}
+                  <input type="text" placeholder="Message..." value={chatText} style={{ flex: 1, padding: "12px 14px", borderRadius: 22, border: "1px solid #ddd", fontSize: 15, outline: "none", color: "#111" }}
                     onChange={(e) => { setChatText(e.target.value); setTypingStatus(e.target.value.trim() !== ""); }}
                     onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
-                  <button className="start" style={{ padding: "10px 18px", borderRadius: 22 }} onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
+                  <button style={{ background: "#7c3aed", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", cursor: "pointer", fontWeight: 600 }} onClick={() => { sendMsg(); setTypingStatus(false); }}>
+                    <Send size={18} />
+                  </button>
                 </div>
               </>
             )}
@@ -1463,62 +1499,65 @@ function App() {
 
         {/* PROFILE */}
         {page === "profile" && (
-          <main className="hero" style={{ position: "relative", paddingTop: 0 }}>
-            <div style={{ maxWidth: 500, margin: "0 auto", display: "flex", justifyContent: "flex-end" }}>
-              <button onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#333", padding: "0 10px" }}>
-                <MoreHorizontal size={30} />
-              </button>
+          <main className="hero" style={{ position: "relative", paddingTop: 0, background: "#fff" }}>
+            <div style={{ maxWidth: 500, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <button style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }}><Plus size={26} /></button>
+              <div style={{ fontWeight: 700, fontSize: 18, color: "#111" }}>{me.username || "user"} <ChevronRight size={16} /></div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }}><Globe size={22} /></button>
+                <button onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }}>
+                  <Menu size={26} />
+                </button>
+              </div>
               {openMenu === "profile" && (
-                <div style={{ position: "absolute", right: 0, top: 30, background: "#fff", borderRadius: 12, boxShadow: "0 4px 16px rgba(0,0,0,0.2)", padding: 6, zIndex: 100, minWidth: 190 }}>
+                <div style={{ position: "absolute", right: 10, top: 50, background: "#fff", borderRadius: 12, boxShadow: "0 4px 16px rgba(0,0,0,0.2)", padding: 6, zIndex: 100, minWidth: 210 }}>
                   <button onClick={() => { setOpenMenu(null); go("settings"); }} style={menuBtnStyle}>
-                    <Settings size={18} /> Settings
+                    <Settings size={18} color="#111" /> <span>Settings and activity</span>
                   </button>
                   <button onClick={() => { setOpenMenu(null); go("privacy"); }} style={menuBtnStyle}>
-                    <Lock size={18} /> Privacy Policy
+                    <Lock size={18} color="#111" /> <span>Privacy Policy</span>
                   </button>
                   <button onClick={() => { setOpenMenu(null); go("terms"); }} style={menuBtnStyle}>
-                    <FileText size={18} /> Terms of Use
+                    <FileText size={18} color="#111" /> <span>Terms of Use</span>
                   </button>
                   <button onClick={() => { setOpenMenu(null); handleLogout(); }} style={{ ...menuBtnStyle, color: "#d6336c" }}>
-                    <LogOut size={18} /> Logout
+                    <LogOut size={18} color="#d6336c" /> <span>Logout</span>
                   </button>
                 </div>
               )}
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 18, maxWidth: 500, margin: "0 auto" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 18, maxWidth: 500, margin: "12px auto 0" }}>
               <div style={{ position: "relative" }}>
-                <div className="ig-profile-ring">
-                  {me.avatar_url ? <img src={me.avatar_url} alt="avatar" /> : <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#f3e5f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36 }}>💜</div>}
-                </div>
-                <label style={{ position: "absolute", bottom: 4, right: 4, cursor: "pointer" }}>
-                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #e91e63", color: "#e91e63", fontWeight: 700 }}>
+                <Avatar url={me.avatar_url} size={90} ring />
+                <label style={{ position: "absolute", bottom: 0, right: 0, cursor: "pointer" }}>
+                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: "#111", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
                     <Plus size={16} />
                   </div>
                   <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
                 </label>
               </div>
               <div style={{ flex: 1, textAlign: "left" }}>
-                <h2 style={{ margin: 0, fontSize: 20, display: "flex", alignItems: "center", gap: 6 }}>
-                  {me.display_name || me.name || "User"} <span className="ig-verified"><Check size={14} /></span>
-                </h2>
-                <p style={{ margin: "2px 0", fontSize: 13, color: "#666" }}>@{me.username || "user"}</p>
+                <h2 style={{ margin: 0, fontSize: 20, color: "#111" }}>{me.display_name || me.name || "User"}</h2>
                 <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
-                  <div style={{ textAlign: "center" }}><b>{myPosts.length}</b><br /><small>Posts</small></div>
-                  <div style={{ textAlign: "center", cursor: "pointer" }} onClick={() => openFollowList("followers")}><b>{followers.length}</b><br /><small>Followers</small></div>
-                  <div style={{ textAlign: "center", cursor: "pointer" }} onClick={() => openFollowList("following")}><b>{following.length}</b><br /><small>Following</small></div>
+                  <div style={{ textAlign: "center" }}><b style={{ color: "#111" }}>{myPosts.length}</b><br /><small style={{ color: "#666" }}>posts</small></div>
+                  <div style={{ textAlign: "center", cursor: "pointer" }} onClick={() => openFollowList("followers")}><b style={{ color: "#111" }}>{followers.length}</b><br /><small style={{ color: "#666" }}>followers</small></div>
+                  <div style={{ textAlign: "center", cursor: "pointer" }} onClick={() => openFollowList("following")}><b style={{ color: "#111" }}>{following.length}</b><br /><small style={{ color: "#666" }}>following</small></div>
                 </div>
               </div>
             </div>
 
-            <p style={{ textAlign: "left", maxWidth: 500, margin: "10px auto" }}>{me.bio || "Dream Big • Love More • Be Happy"}</p>
+            <p style={{ textAlign: "left", maxWidth: 500, margin: "10px auto", color: me.bio ? "#111" : "#3b82f6", fontWeight: me.bio ? 500 : 600 }}>{me.bio || "Add your bio"}</p>
 
             <div style={{ maxWidth: 500, margin: "0 auto", display: "flex", gap: 8 }}>
-              <button className="ig-edit-btn" style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={() => setEditProfile(!editProfile)}>
-                <Pencil size={16} /> Edit Profile
+              <button className="ig-edit-btn" style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, color: "#111", fontWeight: 600 }} onClick={() => setEditProfile(!editProfile)}>
+                <Pencil size={16} color="#111" /> Edit profile
               </button>
-              <button className="ig-edit-btn" onClick={() => go("discover")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                <UserPlus size={18} />
+              <button className="ig-edit-btn" style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "#111", fontWeight: 600 }}>
+                Share profile
+              </button>
+              <button className="ig-edit-btn" onClick={() => go("discover")} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", color: "#111" }}>
+                <UserPlus size={18} color="#111" />
               </button>
             </div>
 
@@ -1537,19 +1576,18 @@ function App() {
             )}
 
             <div className="ig-tabs">
-              <button className={profileTab === "grid" ? "active" : ""} onClick={() => setProfileTab("grid")}><Grid3x3 size={22} /></button>
-              <button className={profileTab === "reels" ? "active" : ""} onClick={() => setProfileTab("reels")}><Clapperboard size={22} /></button>
-              <button className={profileTab === "saved" ? "active" : ""} onClick={() => setProfileTab("saved")}><Bookmark size={22} /></button>
+              <button className={profileTab === "grid" ? "active" : ""} onClick={() => setProfileTab("grid")} style={{ color: profileTab === "grid" ? "#111" : "#888" }}><Grid3x3 size={22} /></button>
+              <button className={profileTab === "reels" ? "active" : ""} onClick={() => setProfileTab("reels")} style={{ color: profileTab === "reels" ? "#111" : "#888" }}><Clapperboard size={22} /></button>
+              <button className={profileTab === "saved" ? "active" : ""} onClick={() => setProfileTab("saved")} style={{ color: profileTab === "saved" ? "#111" : "#888" }}><Bookmark size={22} /></button>
             </div>
 
             {profileTab === "grid" && (
               <div style={{ maxWidth: 500, margin: "16px auto" }}>
                 {myPosts.length === 0 ? (
-                  <div className="ig-empty">
-                    <div style={{ fontSize: 60 }}>🖼️💕</div>
-                    <h3>No Posts Yet</h3>
-                    <p>Share your moments with the world</p>
-                    <button className="ig-create-btn" onClick={() => go("home")}>+ Create Post</button>
+                  <div className="ig-empty" style={{ textAlign: "center", padding: 20 }}>
+                    <h3 style={{ color: "#111" }}>Create your first post</h3>
+                    <p style={{ color: "#666" }}>Make this space your own.</p>
+                    <button className="ig-create-btn" onClick={() => go("home")} style={{ background: "#3b82f6", color: "#fff", border: "none", borderRadius: 10, padding: "10px 20px", fontWeight: 600, cursor: "pointer" }}>Create</button>
                   </div>
                 ) : (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
@@ -1576,7 +1614,7 @@ function App() {
 
             {profileTab === "reels" && (
               <div style={{ maxWidth: 500, margin: "16px auto" }}>
-                {myReels.length === 0 ? <div className="ig-empty"><h3>No Reels Yet</h3><button className="ig-create-btn" onClick={() => go("reels")}>+ Create Reel</button></div>
+                {myReels.length === 0 ? <div className="ig-empty" style={{ textAlign: "center", padding: 20 }}><h3 style={{ color: "#111" }}>No Reels Yet</h3><button className="ig-create-btn" onClick={() => go("reels")} style={{ background: "#3b82f6", color: "#fff", border: "none", borderRadius: 10, padding: "10px 20px", fontWeight: 600, cursor: "pointer" }}>+ Create Reel</button></div>
                   : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                       {myReels.map((r) => (
@@ -1595,7 +1633,7 @@ function App() {
 
             {profileTab === "saved" && (
               <div style={{ maxWidth: 500, margin: "16px auto" }}>
-                {savedReels.length === 0 ? <div className="ig-empty"><h3>No Saved Reels Yet</h3></div>
+                {savedReels.length === 0 ? <div className="ig-empty" style={{ textAlign: "center", padding: 20 }}><h3 style={{ color: "#111" }}>No Saved Reels Yet</h3></div>
                   : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                       {savedReels.map((r) => (
@@ -1617,14 +1655,14 @@ function App() {
         {/* NOTIFICATIONS */}
         {page === "notifications" && (
           <main className="hero">
-            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><Bell size={28} /> Notifications</h1>
+            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", color: "#111" }}><Bell size={28} /> Notifications</h1>
             {message}{okMessage}
             <button className="start" onClick={markAllRead}>Mark all as read</button>
             {busy && <p>Loading...</p>}
             {!busy && notifs.length === 0 && <p>No notifications yet.</p>}
             <div className="form">
               {notifs.map((n) => (
-                <div key={n.id} className="post" style={{ opacity: n.is_read ? 0.6 : 1, cursor: "pointer" }} onClick={() => n.actor && openUserProfile(n.actor)}>
+                <div key={n.id} className="post" style={{ opacity: n.is_read ? 0.6 : 1, cursor: "pointer", color: "#111" }} onClick={() => n.actor && openUserProfile(n.actor)}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <Avatar url={n.actor?.avatar_url} size={42} />
                     <div style={{ textAlign: "left" }}><b>@{n.actor?.username || n.actor?.name || "someone"}</b> {n.body}</div>
@@ -1638,10 +1676,10 @@ function App() {
 
         {/* USER PROFILE */}
         {page === "userprofile" && (
-          <main className="hero">
+          <main className="hero" style={{ background: "#fff" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: 500, margin: "0 auto 10px" }}>
-              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
-              <h3 style={{ margin: 0 }}>Profile</h3>
+              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} color="#111" /></button>
+              <h3 style={{ margin: 0, color: "#111" }}>Profile</h3>
             </div>
             {busy && <p>Loading profile...</p>}
             {message}
@@ -1649,22 +1687,22 @@ function App() {
             {viewProfile && (
               <div style={{ maxWidth: 500, margin: "0 auto" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-                  <Avatar url={viewProfile.avatar_url} size={110} />
+                  <Avatar url={viewProfile.avatar_url} size={110} ring />
                   <div style={{ flex: 1, textAlign: "left" }}>
-                    <h2 style={{ margin: 0 }}>{viewProfile.display_name || viewProfile.name || "User"}</h2>
+                    <h2 style={{ margin: 0, color: "#111" }}>{viewProfile.display_name || viewProfile.name || "User"}</h2>
                     <p style={{ margin: "2px 0", color: "#666" }}>@{viewProfile.username || "user"}</p>
                     <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
-                      <div style={{ textAlign: "center" }}><b>{viewProfilePosts.length}</b><br /><small>Posts</small></div>
-                      <div style={{ textAlign: "center" }}><b>{viewProfileFollowers.length}</b><br /><small>Followers</small></div>
-                      <div style={{ textAlign: "center" }}><b>{viewProfileFollowing.length}</b><br /><small>Following</small></div>
+                      <div style={{ textAlign: "center" }}><b style={{ color: "#111" }}>{viewProfilePosts.length}</b><br /><small style={{ color: "#666" }}>posts</small></div>
+                      <div style={{ textAlign: "center" }}><b style={{ color: "#111" }}>{viewProfileFollowers.length}</b><br /><small style={{ color: "#666" }}>followers</small></div>
+                      <div style={{ textAlign: "center" }}><b style={{ color: "#111" }}>{viewProfileFollowing.length}</b><br /><small style={{ color: "#666" }}>following</small></div>
                     </div>
                   </div>
                 </div>
-                <p style={{ textAlign: "left", margin: "10px 0" }}>{viewProfile.bio || "No bio yet."}</p>
+                <p style={{ textAlign: "left", margin: "10px 0", color: "#111" }}>{viewProfile.bio || "No bio yet."}</p>
                 {viewProfile.id !== user.id && (
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-start" }}>
                     {!following.includes(viewProfile.id) ? (
-                      <button className="start" onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
+                      <button className="start" style={{ background: "#3b82f6", color: "#fff" }} onClick={() => { followUser(viewProfile.id); setViewProfileFollowers([...viewProfileFollowers, user.id]); }}>+ Follow</button>
                     ) : (
                       <button className="start" onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Unfollow</button>
                     )}
@@ -1673,7 +1711,7 @@ function App() {
                     </button>
                   </div>
                 )}
-                <h3 style={{ marginTop: 20 }}>Posts</h3>
+                <h3 style={{ marginTop: 20, color: "#111" }}>Posts</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                   {viewProfilePosts.map((p) => (
                     <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", borderRadius: 8, overflow: "hidden", background: "#f3e5f5", minHeight: 80 }}>
@@ -1698,15 +1736,15 @@ function App() {
 
         {/* POST VIEW */}
         {page === "postview" && (
-          <main className="hero">
+          <main className="hero" style={{ background: "#fff" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
-              <h3 style={{ margin: 0 }}>Post</h3>
+              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} color="#111" /></button>
+              <h3 style={{ margin: 0, color: "#111" }}>Post</h3>
             </div>
             {busy && <p>Loading post...</p>}
             {message}
             {viewPost && (
-              <div className="post" style={{ maxWidth: 420, margin: "12px auto" }}>
+              <div className="post" style={{ maxWidth: 420, margin: "12px auto", color: "#111" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
                   <Avatar url={viewPost.profile?.avatar_url} size={42} />
                   <b>@{viewPost.profile?.username || viewPost.profile?.name || "member"}</b>
@@ -1730,24 +1768,81 @@ function App() {
           </main>
         )}
 
-        {/* SETTINGS / PRIVACY / TERMS */}
+        {/* SETTINGS PAGE (Instagram जैसा) */}
         {page === "settings" && (
-          <main className="hero">
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
-            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><Settings size={28} /> Settings</h1>
-            <div className="form" style={{ maxWidth: 500, margin: "0 auto" }}>
-              <button className="start" onClick={() => go("privacy")} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Lock size={18} /> Privacy Policy</button>
-              <button className="start" onClick={() => go("terms")} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><FileText size={18} /> Terms of Use</button>
-              <button className="start" onClick={handleLogout} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><LogOut size={18} /> Logout</button>
+          <main className="hero" style={{ background: "#fff", textAlign: "left" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 600, margin: "0 auto 10px" }}>
+              <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} color="#111" /></button>
+              <h2 style={{ margin: 0, color: "#111" }}>Settings and activity</h2>
+            </div>
+            <div style={{ maxWidth: 600, margin: "0 auto" }}>
+              <input type="text" placeholder="Search" style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "none", background: "#efefef", fontSize: 15, outline: "none", marginBottom: 12 }} />
+              <h4 style={{ color: "#666", margin: "16px 0 8px" }}>Your account</h4>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid #eee", cursor: "pointer" }}>
+                <Globe size={22} color="#111" />
+                <div style={{ flex: 1 }}>
+                  <b style={{ color: "#111" }}>Account Center</b>
+                  <div style={{ fontSize: 12, color: "#666" }}>Password, security, personal details, ad preferences</div>
+                </div>
+                <ChevronRight size={18} color="#666" />
+              </div>
+
+              <h4 style={{ color: "#666", margin: "16px 0 8px" }}>How you use Love Junction</h4>
+              {[
+                { icon: Bookmark, label: "Saved" },
+                { icon: Clock, label: "Archive" },
+                { icon: Activity, label: "Your activity" },
+                { icon: Bell, label: "Notifications" },
+                { icon: Clock, label: "Time management" },
+              ].map((it) => (
+                <div key={it.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid #eee", cursor: "pointer" }}>
+                  <it.icon size={22} color="#111" />
+                  <div style={{ flex: 1, color: "#111" }}>{it.label}</div>
+                  <ChevronRight size={18} color="#666" />
+                </div>
+              ))}
+
+              <h4 style={{ color: "#666", margin: "16px 0 8px" }}>Subscriptions</h4>
+              {[
+                { icon: Star, label: "Love Junction Plus", right: "Not subscribed" },
+                { icon: Check, label: "Verified", right: "Not subscribed" },
+              ].map((it) => (
+                <div key={it.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid #eee", cursor: "pointer" }}>
+                  <it.icon size={22} color="#111" />
+                  <div style={{ flex: 1, color: "#111" }}>{it.label}</div>
+                  <span style={{ fontSize: 12, color: "#666" }}>{it.right}</span>
+                  <ChevronRight size={18} color="#666" />
+                </div>
+              ))}
+
+              <h4 style={{ color: "#666", margin: "16px 0 8px" }}>Who can see your content</h4>
+              {[
+                { icon: Lock, label: "Profile privacy", right: "Public" },
+                { icon: Users, label: "Close Friends", right: "0" },
+                { icon: Sliders, label: "Crossposting", right: "" },
+              ].map((it) => (
+                <div key={it.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid #eee", cursor: "pointer" }}>
+                  <it.icon size={22} color="#111" />
+                  <div style={{ flex: 1, color: "#111" }}>{it.label}</div>
+                  {it.right && <span style={{ fontSize: 12, color: "#666" }}>{it.right}</span>}
+                  <ChevronRight size={18} color="#666" />
+                </div>
+              ))}
+
+              <div style={{ marginTop: 20 }}>
+                <button className="start" onClick={() => go("privacy")} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Lock size={18} /> Privacy Policy</button>
+                <button className="start" onClick={() => go("terms")} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><FileText size={18} /> Terms of Use</button>
+                <button className="start" onClick={handleLogout} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><LogOut size={18} /> Logout</button>
+              </div>
             </div>
           </main>
         )}
 
         {page === "privacy" && (
-          <main className="hero">
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
-            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><Lock size={28} /> Privacy Policy</h1>
-            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6 }}>
+          <main className="hero" style={{ background: "#fff", textAlign: "left" }}>
+            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} color="#111" /></button>
+            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", color: "#111" }}><Lock size={28} /> Privacy Policy</h1>
+            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6, color: "#111" }}>
               <p><b>Last updated:</b> December 2026</p>
               <p>We collect your name, email, DOB, city, bio, photo and content you post. Data is stored on Supabase with RLS. You can edit or delete data anytime. 18+ only.</p>
             </div>
@@ -1755,10 +1850,10 @@ function App() {
         )}
 
         {page === "terms" && (
-          <main className="hero">
-            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /></button>
-            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><FileText size={28} /> Terms of Use</h1>
-            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6 }}>
+          <main className="hero" style={{ background: "#fff", textAlign: "left" }}>
+            <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} color="#111" /></button>
+            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", color: "#111" }}><FileText size={28} /> Terms of Use</h1>
+            <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "left", lineHeight: 1.6, color: "#111" }}>
               <p><b>Last updated:</b> December 2026</p>
               <p>18+ only. No harassment or fake profiles. Violators will be banned. Love Junction is provided "as is".</p>
             </div>
@@ -1767,8 +1862,8 @@ function App() {
 
         {/* ADMIN */}
         {page === "admin" && isAdmin && (
-          <main className="hero">
-            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}><Shield size={28} /> Admin Dashboard</h1>
+          <main className="hero" style={{ background: "#fff" }}>
+            <h1 style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", color: "#111" }}><Shield size={28} /> Admin Dashboard</h1>
             {message}{okMessage}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center", margin: "12px 0" }}>
               {[
@@ -1780,24 +1875,24 @@ function App() {
               ].map((s) => (
                 <div key={s.label} style={{ background: "#fff", borderRadius: 12, padding: "12px 18px", minWidth: 110, boxShadow: "0 2px 8px rgba(0,0,0,0.08)" }}>
                   <div style={{ fontSize: 12, color: "#888", display: "flex", alignItems: "center", gap: 5 }}><s.Icon size={14} /> {s.label}</div>
-                  <div style={{ fontSize: 24, fontWeight: 700 }}>{s.value}</div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: "#111" }}>{s.value}</div>
                 </div>
               ))}
             </div>
             {busy && <p>Loading...</p>}
             {!busy && (
               <div className="form">
-                <h2>Reports</h2>
+                <h2 style={{ color: "#111" }}>Reports</h2>
                 {adminReports.map((r) => (
-                  <div key={r.id} className="post">
+                  <div key={r.id} className="post" style={{ color: "#111" }}>
                     <p><b>Reporter:</b> {r.reporter}</p>
                     <p><b>Reported:</b> {r.reported}</p>
                     {r.reason && <p><b>Reason:</b> {r.reason}</p>}
                   </div>
                 ))}
-                <h2>Users</h2>
+                <h2 style={{ color: "#111" }}>Users</h2>
                 {adminUsers.map((u) => (
-                  <div key={u.id} className="post">
+                  <div key={u.id} className="post" style={{ color: "#111" }}>
                     <b>{u.display_name || u.name || "No name"}</b> {u.is_banned && <span style={{ color: "red" }}>BANNED</span>}
                     <p>@{u.username || "user"} • {u.city || "-"}</p>
                     {!u.is_banned ? <button onClick={() => banUser(u)}>Ban</button> : <button onClick={() => unbanUser(u)}>Unban</button>}
@@ -1815,8 +1910,8 @@ function App() {
           onClick={() => setFollowListOpen(null)}>
           <div style={{ background: "#fff", borderRadius: 16, maxWidth: 420, width: "100%", maxHeight: "80vh", overflowY: "auto", padding: 16 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-              <button onClick={() => setFollowListOpen(null)} style={{ background: "transparent", border: "none", cursor: "pointer" }}><ArrowLeft size={22} /></button>
-              <h3 style={{ margin: 0 }}>{followListOpen === "followers" ? "Followers" : "Following"}</h3>
+              <button onClick={() => setFollowListOpen(null)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#111" }}><ArrowLeft size={22} /></button>
+              <h3 style={{ margin: 0, color: "#111" }}>{followListOpen === "followers" ? "Followers" : "Following"}</h3>
             </div>
             {followListData.length === 0 && <p style={{ color: "#888" }}>No one here yet.</p>}
             {followListData.map((u) => (
@@ -1827,7 +1922,7 @@ function App() {
                   {onlineIds.includes(u.id) && <span style={{ position: "absolute", bottom: 6, right: 0, width: 10, height: 10, borderRadius: "50%", background: "#22c55e", border: "2px solid #fff" }} />}
                 </div>
                 <div style={{ textAlign: "left" }}>
-                  <b>@{u.username || u.name || "user"}</b>
+                  <b style={{ color: "#111" }}>@{u.username || u.name || "user"}</b>
                   <div style={{ fontSize: 12, color: "#888" }}>{u.display_name || ""} {u.city ? u.city : ""}</div>
                 </div>
               </div>
@@ -1890,7 +1985,7 @@ function LikesPanel({ user, onOpenProfile }) {
             <div key={l.user_id + l.post_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f0f0f0", cursor: "pointer" }}
               onClick={() => onOpenProfile(l.profile)}>
               <Avatar url={l.profile?.avatar_url} size={42} />
-              <div style={{ textAlign: "left", display: "flex", alignItems: "center", gap: 5 }}>
+              <div style={{ textAlign: "left", display: "flex", alignItems: "center", gap: 5, color: "#111" }}>
                 <b>@{l.profile?.username || l.profile?.name || "user"}</b> liked your post <Heart size={14} fill="#e91e63" color="#e91e63" />
               </div>
             </div>
@@ -1903,7 +1998,7 @@ function LikesPanel({ user, onOpenProfile }) {
           {given.map((p) => (
             <div key={p.id} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: "1px solid #f0f0f0", alignItems: "center" }}>
               {p.image_url && <img src={p.image_url} alt="" style={{ width: 54, height: 54, objectFit: "cover", borderRadius: 8 }} />}
-              <div style={{ textAlign: "left", flex: 1 }}>
+              <div style={{ textAlign: "left", flex: 1, color: "#111" }}>
                 <small style={{ color: "#888" }}>Post</small>
                 <p style={{ margin: 0 }}>{p.caption || "(no caption)"}</p>
               </div>
@@ -1979,8 +2074,8 @@ function StoryViewer({
       </div>
       <div style={{ width: "90%", maxWidth: 420, display: "flex", gap: 8, padding: "10px 0" }}>
         <input type="text" placeholder="Reply to story..." value={storyReplyText} onChange={(e) => setStoryReplyText(e.target.value)}
-          style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "none", fontSize: 14, outline: "none" }} />
-        <button onClick={() => onReply(viewingStory.items[viewingStory.index].id)} style={{ background: "#9c27b0", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", cursor: "pointer", fontWeight: 600 }}>Send</button>
+          style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "none", fontSize: 14, outline: "none", color: "#111" }} />
+        <button onClick={() => onReply(viewingStory.items[viewingStory.index].id)} style={{ background: "#3b82f6", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", cursor: "pointer", fontWeight: 600 }}>Send</button>
         <button onClick={() => onLike(viewingStory.items[viewingStory.index].id)} style={{ background: "transparent", border: "none", cursor: "pointer" }}>
           <Heart size={26} fill={storyLikes.includes(user.id) ? "#e91e63" : "none"} color={storyLikes.includes(user.id) ? "#e91e63" : "#fff"} />
         </button>
@@ -1989,7 +2084,7 @@ function StoryViewer({
   );
 }
 
-// ===== Reels Full Screen =====
+// ===== Reels Full Screen (Instagram जैसा) =====
 function ReelsFullScreen({
   reels, user, reelLikes, reelLikedByMe, savedReelIds, following,
   onLike, onSave, onShare, onComment, reelCommentsOpen, reelCommentsMap,
@@ -2018,16 +2113,25 @@ function ReelsFullScreen({
   return (
     <div style={{ position: "relative", width: "100%", height: "100vh", background: "#000", overflow: "hidden" }}
       onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <div style={{ position: "absolute", top: 16, left: 16, zIndex: 10, display: "flex", gap: 10 }}>
-        <label style={{ background: "rgba(255,255,255,0.9)", padding: "8px 14px", borderRadius: 22, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
+      <div style={{ position: "absolute", top: 16, left: 0, right: 0, zIndex: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 14, color: "#fff" }}>
+        <ArrowLeft size={22} color="#fff" style={{ position: "absolute", left: 16 }} />
+        <b style={{ fontSize: 18 }}>Reels</b>
+        <span style={{ fontSize: 16, opacity: 0.7 }}>Friends</span>
+        <div style={{ display: "flex", gap: -6 }}>
+          <Avatar url={user?.avatar_url} size={26} />
+        </div>
+      </div>
+
+      <div style={{ position: "absolute", top: 60, left: 16, zIndex: 10, display: "flex", gap: 10 }}>
+        <label style={{ background: "rgba(255,255,255,0.9)", padding: "8px 14px", borderRadius: 22, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontWeight: 600, color: "#111" }}>
           <Video size={16} /> {reelVideoFile ? reelVideoFile.name.slice(0, 12) : "Upload Reel"}
           <input type="file" accept="video/*" style={{ display: "none" }} onChange={(e) => setReelVideoFile(e.target.files[0])} disabled={reelUploading} />
         </label>
         {reelVideoFile && (
           <>
             <input type="text" placeholder="Caption..." value={reelCaption} onChange={(e) => setReelCaption(e.target.value)}
-              style={{ padding: "8px 12px", borderRadius: 22, border: "none", outline: "none", fontSize: 14 }} />
-            <button onClick={uploadReel} disabled={reelUploading} style={{ background: "#9c27b0", color: "#fff", border: "none", padding: "8px 16px", borderRadius: 22, cursor: "pointer", fontWeight: 600 }}>
+              style={{ padding: "8px 12px", borderRadius: 22, border: "none", outline: "none", fontSize: 14, color: "#111" }} />
+            <button onClick={uploadReel} disabled={reelUploading} style={{ background: "#3b82f6", color: "#fff", border: "none", padding: "8px 16px", borderRadius: 22, cursor: "pointer", fontWeight: 600 }}>
               {reelUploading ? "Uploading..." : "Post"}
             </button>
           </>
@@ -2041,17 +2145,18 @@ function ReelsFullScreen({
         <>
           <video key={current.id} src={current.video_url} autoPlay loop playsInline controls
             style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-          <div style={{ position: "absolute", bottom: 80, left: 16, right: 16, color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>
+
+          <div style={{ position: "absolute", bottom: 90, left: 16, right: 80, color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
               <div onClick={() => onOpenProfile(current.profile)} style={{ cursor: "pointer" }}>
-                <Avatar url={current.profile?.avatar_url} size={40} />
+                <Avatar url={current.profile?.avatar_url} size={40} ring />
               </div>
               <b style={{ cursor: "pointer" }} onClick={() => onOpenProfile(current.profile)}>@{current.profile?.username || current.profile?.name || "user"}</b>
               {current.user_id !== user.id && (
                 !following.includes(current.user_id) ? (
-                  <button onClick={() => onFollow(current.user_id)} style={{ background: "#e91e63", color: "#fff", border: "none", padding: "4px 12px", borderRadius: 16, cursor: "pointer", fontWeight: 600 }}>Follow</button>
+                  <button onClick={() => onFollow(current.user_id)} style={{ background: "transparent", color: "#fff", border: "1px solid #fff", padding: "4px 12px", borderRadius: 10, cursor: "pointer", fontWeight: 600 }}>Follow</button>
                 ) : (
-                  <button onClick={() => onUnfollow(current.user_id)} style={{ background: "rgba(255,255,255,0.3)", color: "#fff", border: "none", padding: "4px 12px", borderRadius: 16, cursor: "pointer", fontWeight: 600 }}>Following</button>
+                  <button onClick={() => onUnfollow(current.user_id)} style={{ background: "rgba(255,255,255,0.3)", color: "#fff", border: "none", padding: "4px 12px", borderRadius: 10, cursor: "pointer", fontWeight: 600 }}>Following</button>
                 )
               )}
             </div>
@@ -2060,18 +2165,26 @@ function ReelsFullScreen({
               <Play size={12} /> {formatViews(current.views || 0)} views
             </div>
           </div>
-          <div style={{ position: "absolute", right: 12, bottom: 80, display: "flex", flexDirection: "column", gap: 18, alignItems: "center", color: "#fff" }}>
-            <button onClick={() => onLike(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff" }}>
+
+          {/* Right vertical icons - Instagram style */}
+          <div style={{ position: "absolute", right: 12, bottom: 90, display: "flex", flexDirection: "column", gap: 18, alignItems: "center", color: "#fff" }}>
+            <button onClick={() => onLike(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff", textAlign: "center" }}>
               <Heart size={30} fill={reelLikedByMe.includes(current.id) ? "#e91e63" : "none"} color={reelLikedByMe.includes(current.id) ? "#e91e63" : "#fff"} />
               <div style={{ fontSize: 11 }}>{reelLikes[current.id] || 0}</div>
             </button>
-            <button onClick={() => onComment(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff" }}>
+            <button onClick={() => onComment(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff", textAlign: "center" }}>
               <MessageCircle size={28} />
+              <div style={{ fontSize: 11 }}>{(reelCommentsMap[current.id] || []).length || 0}</div>
             </button>
-            <button onClick={() => onShare(current)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff" }}>
-              <Share2 size={28} />
+            <button onClick={() => onShare(current)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff", textAlign: "center" }}>
+              <Repeat size={28} />
+              <div style={{ fontSize: 11 }}>0</div>
             </button>
-            <button onClick={() => onSave(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff" }}>
+            <button onClick={() => onShare(current)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff", textAlign: "center" }}>
+              <Send size={28} />
+              <div style={{ fontSize: 11 }}>0</div>
+            </button>
+            <button onClick={() => onSave(current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff", textAlign: "center" }}>
               <Bookmark size={28} fill={savedReelIds.includes(current.id) ? "#fff" : "none"} />
             </button>
             <button onClick={() => setOpenMenu(openMenu === "reel-" + current.id ? null : "reel-" + current.id)} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#fff" }}>
@@ -2099,27 +2212,28 @@ function ReelsFullScreen({
               </div>
             )}
           </div>
+
+          {/* Bottom comment bar */}
+          <div style={{ position: "absolute", bottom: 20, left: 16, right: 16 }}>
+            <input type="text" placeholder="Add comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)}
+              style={{ width: "100%", padding: "12px 18px", borderRadius: 24, border: "1px solid rgba(255,255,255,0.3)", background: "rgba(0,0,0,0.4)", color: "#fff", outline: "none", fontSize: 14 }} />
+          </div>
+
           {reelCommentsOpen === current.id && (
             <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "#fff", borderRadius: "16px 16px 0 0", padding: 16, maxHeight: "60vh", overflowY: "auto", zIndex: 50 }}>
-              <h4>Comments</h4>
+              <h4 style={{ color: "#111" }}>Comments</h4>
               {(reelCommentsMap[current.id] || []).map((c) => (
-                <div key={c.id} style={{ padding: "6px 0", textAlign: "left", borderBottom: "1px solid #f0f0f0" }}>
+                <div key={c.id} style={{ padding: "6px 0", textAlign: "left", borderBottom: "1px solid #f0f0f0", color: "#111" }}>
                   <b>@{c.profile?.username || c.profile?.name || "user"}:</b> {c.body}
                 </div>
               ))}
               <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
                 <input type="text" placeholder="Add a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)}
-                  style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "1px solid #ddd", outline: "none" }} />
+                  style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "1px solid #ddd", outline: "none", color: "#111" }} />
                 <button className="start" onClick={() => addReelComment(current.id)}>Send</button>
               </div>
             </div>
           )}
-          <div style={{ position: "absolute", top: 16, right: 16, display: "flex", gap: 8 }}>
-            <button onClick={() => setCurrentIndex(Math.max(0, currentIndex - 1))} disabled={currentIndex === 0}
-              style={{ background: "rgba(255,255,255,0.2)", color: "#fff", border: "none", padding: "8px 12px", borderRadius: 22, cursor: "pointer" }}>↑</button>
-            <button onClick={() => setCurrentIndex(Math.min(reels.length - 1, currentIndex + 1))} disabled={currentIndex === reels.length - 1}
-              style={{ background: "rgba(255,255,255,0.2)", color: "#fff", border: "none", padding: "8px 12px", borderRadius: 22, cursor: "pointer" }}>↓</button>
-          </div>
         </>
       )}
     </div>
