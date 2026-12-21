@@ -2157,20 +2157,20 @@ function App() {
         )}
 
         {/* SETTINGS PAGE */}
-        {page === "settings" && (
-         <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-          <button onClick={() => go("profile")} style={backBtnStyle}>
-          <ArrowLeft size={22} /> Back
-         </button>
-       <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
-     </div>
-    {message}{okMessage}
+{page === "settings" && (
+  <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+      <button onClick={() => navigate("/profile")} style={backBtnStyle}>
+        <ArrowLeft size={22} /> Back
+      </button>
+      <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
+    </div>
+
     <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
     <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
     <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => go("privacy_security")}>
+      onClick={() => navigate("/privacy_security")}>
       <Settings size={22} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
@@ -2180,44 +2180,45 @@ function App() {
     </div>
 
     <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
-    {[
-      { icon: Bookmark, title: "Saved", desc: "Saved posts and reels", action: () => { go("profile"); setProfileTab("saved"); } },
-      { icon: Clock, title: "Archive", desc: "Your posts and reels archive", action: () => setOkMsg(`Total Posts: ${myPosts.length}, Reels: ${myReels.length}`) },
-      { icon: Activity, title: "Your activity", desc: "Likes, comments and interactions", action: () => setOkMsg(`Followers: ${followers.length}, Following: ${following.length}`) },
-      { icon: Bell, title: "Notifications", desc: "Push, likes, comments, follows", action: () => go("likes") },
-      { icon: Clock, title: "Time management", desc: "Daily limit and reminders", action: () => setOkMsg("Daily reminder set to 1 hour.") },
-    ].map((it) => {
-      const IconComp = it.icon;
-      return (
-        <div key={it.title} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={it.action}>
-          <IconComp size={22} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{it.title}</div>
-            <div style={{ fontSize: 12, color: "#737373" }}>{it.desc}</div>
-          </div>
-          <ChevronRight size={18} color="#737373" />
-        </div>
-      );
-    })}
-
-    <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>Who can see your content & Security</div>
-    {[
-      { icon: ShieldCheck, title: "Privacy & Security", desc: "Private account, blocked users, 2FA, 18+ safety", action: () => go("privacy_security") },
-      { icon: Lock, title: "Privacy Policy", desc: "How we protect your data", action: () => go("privacy") },
-      { icon: FileText, title: "Terms of Use", desc: "Community rules and terms", action: () => go("terms") },
-    ].map((it) => {
-      const IconComp = it.icon;
-      return (
-        <div key={it.title} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={it.action}>
-          <IconComp size={22} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>{it.title}</div>
-            <div style={{ fontSize: 12, color: "#737373" }}>{it.desc}</div>
-          </div>
-          <ChevronRight size={18} color="#737373" />
-        </div>
-      );
-    })}
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => { setProfileTab("saved"); navigate("/profile"); }}>
+      <Bookmark size={22} />
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
+        <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
+      </div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/likes")}>
+      <Bell size={22} />
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
+        <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
+      </div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/privacy_security")}>
+      <ShieldCheck size={22} />
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
+        <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA</div>
+      </div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/privacy")}>
+      <Lock size={22} />
+      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+      onClick={() => navigate("/terms")}>
+      <FileText size={22} />
+      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
+      <ChevronRight size={18} color="#737373" />
+    </div>
 
     <div style={{ marginTop: 18 }}>
       <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>Log out</button>
