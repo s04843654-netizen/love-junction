@@ -6,7 +6,7 @@ import {
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
   Pencil, Check, Eye, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
-  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,Bell
+  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download, Bell
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -252,7 +252,7 @@ function App() {
       const u = session ? session.user : null;
       setUser(u);
       if (u && location.pathname === "/") navigate("/home");
-      if (!u) navigate("/auth");
+      if (!u) navigate("/auth", { replace: true });
     });
     return () => listener.subscription.unsubscribe();
     // eslint-disable-next-line
@@ -350,33 +350,35 @@ function App() {
     if (!email.trim() || !email.includes("@")) return setMsg("Please enter a valid Gmail/Email address.");
     if (password.length < 6) return setMsg("Password must be at least 6 characters.");
     setBusy(true); setMsg("");
-    const generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-    localStorage.setItem("lj_otp_" + email.trim().toLowerCase(), generatedOtp);
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(), password, options: { data: { name: name.trim(), dob, username: name.trim().toLowerCase().replace(/\s+/g, "") } }
     });
     setBusy(false);
     if (error) return setMsg(error.message);
-    setPendingSignup({ data, generatedOtp });
+    if (data.session) {
+      await supabase.auth.signOut();
+      return setMsg("Email verification is OFF in Supabase. Enable 'Confirm email' and try again.");
+    }
+    setPendingSignup({ data });
     setOtpStage(true);
     setOtpCode("");
-    setOkMsg(`Verification code sent to ${email.trim()} (Demo OTP: ${generatedOtp})`);
+    setOkMsg(`6-digit verification code sent to ${email.trim()}. Check inbox & spam.`);
   };
 
   const verifyOtpAndFinish = async () => {
     if (!pendingSignup) return;
-    const saved = localStorage.getItem("lj_otp_" + email.trim().toLowerCase());
     if (otpCode.trim().length !== 6) return setMsg("Please enter the 6-digit OTP code.");
-    if (saved && otpCode.trim() !== saved && otpCode.trim() !== pendingSignup.generatedOtp) {
-      return setMsg("Invalid OTP code. Please check and try again.");
-    }
     setBusy(true); setMsg("");
-    try { await supabase.auth.verifyOtp({ email: email.trim(), token: otpCode.trim(), type: "signup" }); } catch {}
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otpCode.trim(), type: "signup" });
     setBusy(false);
+    if (error) return setMsg("Invalid or expired OTP. (" + error.message + ")");
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) return setMsg("Verified, but no session. Please log in.");
     setOtpStage(false);
     setPendingSignup(null);
+    setOtpCode("");
     setOkMsg("Email verified successfully!");
-    if (!user) go("auth"); else go("profile");
+    navigate("/profile", { replace: true });
   };
 
   const handleLogin = async () => {
@@ -391,9 +393,14 @@ function App() {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    try { await supabase.auth.signOut(); } catch {}
+    try {
+      Object.keys(localStorage).forEach(k => { if (k.startsWith("sb-")) localStorage.removeItem(k); });
+      Object.keys(sessionStorage).forEach(k => { if (k.startsWith("sb-")) sessionStorage.removeItem(k); });
+    } catch {}
+    setUser(null);
     setMatchList([]); setChatWith(null); setChatMsgs([]); setIsAdmin(false);
-    go("auth");
+    navigate("/auth", { replace: true });
   };
 
   const loadProfile = async () => {
@@ -1938,9 +1945,8 @@ function App() {
                   ))}
                 </div>
               )
-            )}
-
-            {profileTab === "reels" && (
+            )}   
+               {profileTab === "reels" && (
               myReels.length === 0 ? (
                 <div className="ig-empty"><h3>No Reels yet</h3><button className="ig-create-btn" onClick={() => setCreateSheetOpen(true)}>Create Reel</button></div>
               ) : (
@@ -2105,93 +2111,95 @@ function App() {
             )}
           </main>
         )}
-{page === "settings" && (
-  <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-      <button onClick={() => navigate("/profile")} style={backBtnStyle}>
-        <ArrowLeft size={22} /> Back
-      </button>
-      <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
-    </div>
 
-    <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
+        {page === "settings" && (
+          <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <button onClick={() => navigate("/profile")} style={backBtnStyle}>
+                <ArrowLeft size={22} /> Back
+              </button>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
+            </div>
 
-    <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}
-    >
-      <Settings size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Password, security, personal details</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
-    <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
+            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => navigate("/privacy_security")}
+            >
+              <Settings size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Password, security, personal details</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => { setProfileTab("saved"); navigate("/profile"); }}
-    >
-      <Bookmark size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/likes")}
-    >
-      <Bell size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => { setProfileTab("saved"); navigate("/profile"); }}
+            >
+              <Bookmark size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy_security")}
-    >
-      <ShieldCheck size={22} />
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
-        <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
-      </div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => navigate("/likes")}
+            >
+              <Bell size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/privacy")}
-    >
-      <Lock size={22} />
-      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => navigate("/privacy_security")}
+            >
+              <ShieldCheck size={22} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
+                <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
+              </div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div
-      style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
-      onClick={() => navigate("/terms")}
-    >
-      <FileText size={22} />
-      <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => navigate("/privacy")}
+            >
+              <Lock size={22} />
+              <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
 
-    <div style={{ marginTop: 18 }}>
-      <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>
-        Log out
-      </button>
-    </div>
-  </main>
-)}
+            <div
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              onClick={() => navigate("/terms")}
+            >
+              <FileText size={22} />
+              <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
+              <ChevronRight size={18} color="#737373" />
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>
+                Log out
+              </button>
+            </div>
+          </main>
+        )}
+
         {page === "privacy_security" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
             <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
@@ -2209,34 +2217,7 @@ function App() {
                 <input type="checkbox" checked={!!me.is_private} onChange={(e) => togglePrivateAccount(e.target.checked)} style={{ width: 22, height: 22 }} />
               </div>
             </div>
-{page === "settings" && (
-  <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-      <button onClick={() => navigate("/profile")} style={backBtnStyle}>
-        <ArrowLeft size={22} /> Back
-      </button>
-      <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
-    </div>
 
-    <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
-      <Settings size={22} />
-      <div style={{ flex: 1, fontWeight: 600 }}>Account Center</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-
-    <div onClick={() => navigate("/privacy_security")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
-      <ShieldCheck size={22} />
-      <div style={{ flex: 1, fontWeight: 600 }}>Privacy & Security</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-
-    <div onClick={() => navigate("/likes")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}>
-      <Bell size={22} />
-      <div style={{ flex: 1, fontWeight: 600 }}>Notifications</div>
-      <ChevronRight size={18} color="#737373" />
-    </div>
-  </main>
-)}
             <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Login & Security</h3>
               <div style={{ fontSize: 13, color: "#737373", marginBottom: 10 }}>Email: <b>{user.email}</b></div>
@@ -2256,7 +2237,7 @@ function App() {
               </div>
             </div>
 
-            <div className="post" style={{ marginBottom: 12 }}>
+            <div className="post" id="blocked-accounts-anchor" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Blocked Accounts ({blockedUsersList.length})</h3>
               {blockedUsersList.length === 0 ? (
                 <p style={{ fontSize: 13, color: "#737373" }}>You haven't blocked anyone.</p>
@@ -2311,7 +2292,28 @@ function App() {
               </div>
             </div>
 
-            <div className="post">
+            <div className="post" style={{ marginBottom: 12 }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>People</h3>
+              <p style={{ fontSize: 13, color: "#737373", marginBottom: 10 }}>
+                Manage who can interact with you, see your content, and appear in your feed.
+              </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
+                  onClick={() => document.getElementById("blocked-accounts-anchor")?.scrollIntoView({ behavior: "smooth" })}>
+                  <Ban size={16} /> Blocked Accounts ({blockedUsersList.length})
+                </button>
+                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
+                  onClick={() => setOkMsg("Muted Accounts — coming soon")}>
+                  <VolumeX size={16} /> Muted Accounts
+                </button>
+                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
+                  onClick={() => setOkMsg("Close Friends — coming soon")}>
+                  <Heart size={16} /> Close Friends
+                </button>
+              </div>
+            </div>
+
+            <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>18+ Safety & Community Guidelines</h3>
               <ul style={{ paddingLeft: 18, fontSize: 13, color: "#333", lineHeight: 1.6 }}>
                 <li>Love Junction is an 18+ public social media platform. Underage accounts are prohibited.</li>
@@ -2320,6 +2322,32 @@ function App() {
                 <li>Use Report and Block immediately for any suspicious activity.</li>
                 <li>Your data is stored securely with Supabase RLS protection.</li>
               </ul>
+            </div>
+
+            <div className="post" style={{ marginBottom: 12, borderColor: "#ed4956" }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 16, color: "#ed4956" }}>Delete Account</h3>
+              <p style={{ fontSize: 13, color: "#737373", margin: "0 0 10px" }}>
+                Permanently delete your account, posts, reels, stories, messages, followers, and profile. This cannot be undone.
+              </p>
+              <button className="start" style={{ background: "#ed4956", width: "100%" }} disabled={busy}
+                onClick={async () => {
+                  if (!window.confirm("Delete your account permanently? This cannot be undone.")) return;
+                  if (!window.confirm("Are you absolutely sure? All your data will be lost forever.")) return;
+                  setBusy(true); setMsg("");
+                  try {
+                    const { error } = await supabase.rpc("delete_my_account");
+                    if (error) { setBusy(false); return setMsg("Delete failed: " + error.message); }
+                    await supabase.auth.signOut();
+                    try {
+                      Object.keys(localStorage).forEach(k => { if (k.startsWith("sb-")) localStorage.removeItem(k); });
+                      Object.keys(sessionStorage).forEach(k => { if (k.startsWith("sb-")) sessionStorage.removeItem(k); });
+                    } catch {}
+                    setUser(null); setBusy(false);
+                    navigate("/auth", { replace: true });
+                  } catch (e) { setBusy(false); setMsg("Delete failed: " + e.message); }
+                }}>
+                {busy ? "Deleting..." : "Delete My Account Permanently"}
+              </button>
             </div>
           </main>
         )}
