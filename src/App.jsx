@@ -4,9 +4,10 @@ import {
   Home, Search, Clapperboard, Heart, User, Send, Shield, LogOut,
   Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play,
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
-  Pencil, Check, Eye, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
+  Pencil, Check, Eye, EyeOff, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
-  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download, Bell
+  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download, Bell,
+  Sun, Moon, Monitor
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -32,7 +33,7 @@ function Avatar({ url, size = 80, ring = false, onClick }) {
   const inner = url ? (
     <img src={url} alt="avatar" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", display: "block" }} />
   ) : (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.42, color: "#737373", fontWeight: 700 }}>
+    <div style={{ width: size, height: size, borderRadius: "50%", background: "var(--btn-gray)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.42, color: "var(--muted)", fontWeight: 700 }}>
       👤
     </div>
   );
@@ -51,11 +52,11 @@ function Avatar({ url, size = 80, ring = false, onClick }) {
 const menuBtnStyle = {
   background: "transparent", border: "none", padding: "10px 14px", cursor: "pointer",
   display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left",
-  fontSize: 14, color: "#111", whiteSpace: "nowrap", borderRadius: 8
+  fontSize: 14, color: "var(--text)", whiteSpace: "nowrap", borderRadius: 8
 };
 const backBtnStyle = {
   background: "transparent", border: "none", cursor: "pointer",
-  display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, color: "#111", padding: 4
+  display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, color: "var(--text)", padding: 4
 };
 
 const MUSIC_TRACKS = [
@@ -85,6 +86,15 @@ const VIDEO_FILTERS = [
   { name: "Rise", css: "brightness(1.15) sepia(0.15) saturate(1.1)" },
 ];
 
+const GoogleIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 48 48">
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.6 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.5 2.9-2.2 5.4-4.7 7.1l7.5 5.8c4.4-4 7-10 7-17.4z"/>
+    <path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.3 0 20 0 24s1 7.7 2.6 10.8l7.8-6.1z"/>
+    <path fill="#34A853" d="M24 48c6.2 0 11.5-2 15.3-5.5l-7.5-5.8c-2 1.4-4.6 2.2-7.8 2.2-6.4 0-11.7-3.7-13.6-9.2l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/>
+  </svg>
+);
+
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,14 +109,29 @@ function App() {
   const [okMsg, setOkMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [name, setName] = useState("");
-  const [dob, setDob] = useState("");
+  // Theme State (Light / Dark / System)
+  const [theme, setTheme] = useState(() => localStorage.getItem("lj_theme") || "system");
+  useEffect(() => {
+    const applyTheme = () => {
+      const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    };
+    localStorage.setItem("lj_theme", theme);
+    applyTheme();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", applyTheme);
+    return () => mq.removeEventListener("change", applyTheme);
+  }, [theme]);
+
+  // DeepSeek style Auth states
+  const [authScreen, setAuthScreen] = useState("landing"); // landing | password | signup
+  const [agreedTerms, setAgreedTerms] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authMode, setAuthMode] = useState("login");
-  const [otpStage, setOtpStage] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [pendingSignup, setPendingSignup] = useState(null);
 
   const [matchList, setMatchList] = useState([]);
   const [me, setMe] = useState({
@@ -237,22 +262,51 @@ function App() {
 
   useEffect(() => {
     if (!okMsg && !msg) return;
-    const t = setTimeout(() => { setOkMsg(""); setMsg(""); }, 4000);
+    const t = setTimeout(() => { setOkMsg(""); setMsg(""); }, 4500);
     return () => clearTimeout(t);
   }, [okMsg, msg]);
 
+  const ensureProfile = async (authUser) => {
+    if (!authUser) return false;
+    const { data } = await supabase.from("profiles").select("id, is_banned").eq("id", authUser.id).maybeSingle();
+    if (data && data.is_banned) {
+      await supabase.auth.signOut();
+      setMsg("Your account has been suspended.");
+      return false;
+    }
+    if (!data) {
+      const base = (authUser.user_metadata?.name || authUser.email?.split("@")[0] || "user")
+        .toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
+      await supabase.from("profiles").insert({
+        id: authUser.id,
+        name: authUser.user_metadata?.name || base,
+        display_name: authUser.user_metadata?.name || base,
+        username: (base + Math.floor(100 + Math.random() * 900)).slice(0, 20),
+        avatar_url: authUser.user_metadata?.avatar_url || "",
+      }).catch(() => {});
+    }
+    return true;
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    const publicPaths = ["/auth", "/privacy", "/terms"];
+    supabase.auth.getSession().then(async ({ data }) => {
       const u = data.session ? data.session.user : null;
+      if (u) {
+        const ok = await ensureProfile(u);
+        if (!ok) return;
+      }
       setUser(u);
-      if (u && location.pathname === "/") navigate("/home");
-      if (!u && location.pathname !== "/auth") navigate("/auth");
+      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
+      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === "INITIAL_SESSION") return;
       const u = session ? session.user : null;
+      if (u) await ensureProfile(u);
       setUser(u);
-      if (u && location.pathname === "/") navigate("/home");
-      if (!u) navigate("/auth", { replace: true });
+      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
+      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
     });
     return () => listener.subscription.unsubscribe();
     // eslint-disable-next-line
@@ -343,53 +397,67 @@ function App() {
     return age >= 18;
   };
 
-  const handleSignup = async () => {
-    if (!name.trim()) return setMsg("Please enter your full name.");
-    if (!dob) return setMsg("Please enter your date of birth.");
-    if (!isAdult(dob)) return setMsg("You must be 18 or older to join.");
-    if (!email.trim() || !email.includes("@")) return setMsg("Please enter a valid Gmail/Email address.");
-    if (password.length < 6) return setMsg("Password must be at least 6 characters.");
+  const handleGoogleLogin = async () => {
+    if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
     setBusy(true); setMsg("");
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin + "/home" },
+    });
+    setBusy(false);
+    if (error) setMsg("Google login failed: " + error.message);
+  };
+
+  const sendSignupOtp = async () => {
+    if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
+    if (!email.trim() || !email.includes("@")) return setMsg("Please enter a valid Email address.");
+    if (password.length < 6) return setMsg("Password must be at least 6 characters.");
+    if (password !== confirmPassword) return setMsg("Passwords do not match.");
+    setBusy(true); setMsg(""); setOkMsg("");
+    const base = email.trim().split("@")[0].toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(), password, options: { data: { name: name.trim(), dob, username: name.trim().toLowerCase().replace(/\s+/g, "") } }
+      email: email.trim(), password,
+      options: { data: { name: base, username: base } },
     });
     setBusy(false);
     if (error) return setMsg(error.message);
     if (data.session) {
       await supabase.auth.signOut();
-      return setMsg("Email verification is OFF in Supabase. Enable 'Confirm email' and try again.");
+      return setMsg("Email verification is OFF in Supabase. Please enable 'Confirm email' in Authentication → Email.");
     }
-    setPendingSignup({ data });
-    setOtpStage(true);
-    setOtpCode("");
-    setOkMsg(`6-digit verification code sent to ${email.trim()}. Check inbox & spam.`);
+    setOtpSent(true);
+    setOkMsg(`6-digit code sent to ${email.trim()}. Check Inbox & Spam.`);
   };
 
   const verifyOtpAndFinish = async () => {
-    if (!pendingSignup) return;
-    if (otpCode.trim().length !== 6) return setMsg("Please enter the 6-digit OTP code.");
+    if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
+    if (!email.trim() || !email.includes("@")) return setMsg("Please enter your Email.");
+    if (otpCode.trim().length !== 6) return setMsg("Please enter the 6-digit code.");
     setBusy(true); setMsg("");
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: otpCode.trim(), type: "signup" });
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(), token: otpCode.trim(), type: "signup",
+    });
     setBusy(false);
     if (error) return setMsg("Invalid or expired OTP. (" + error.message + ")");
     const { data: sess } = await supabase.auth.getSession();
     if (!sess.session) return setMsg("Verified, but no session. Please log in.");
-    setOtpStage(false);
-    setPendingSignup(null);
-    setOtpCode("");
-    setOkMsg("Email verified successfully!");
-    navigate("/profile", { replace: true });
+    await ensureProfile(sess.session.user);
+    setOtpSent(false); setOtpCode(""); setPassword(""); setConfirmPassword("");
+    setOkMsg("Account created successfully!");
+    navigate("/home", { replace: true });
   };
 
   const handleLogin = async () => {
+    if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
     if (!email.trim() || !password) return setMsg("Please enter email and password.");
     setBusy(true); setMsg("");
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) return setMsg(error.message);
-    const { data: prof } = await supabase.from("profiles").select("*").eq("id", data.user.id).single();
-    if (prof && prof.is_banned) { await supabase.auth.signOut(); return setMsg("Your account has been suspended."); }
-    setPassword(""); go("home");
+    const ok = await ensureProfile(data.user);
+    if (!ok) return;
+    setPassword(""); setMsg(""); setOkMsg("");
+    navigate("/home", { replace: true });
   };
 
   const handleLogout = async () => {
@@ -401,6 +469,19 @@ function App() {
     setUser(null);
     setMatchList([]); setChatWith(null); setChatMsgs([]); setIsAdmin(false);
     navigate("/auth", { replace: true });
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm("Delete your account permanently? This cannot be undone.")) return;
+    if (!window.confirm("Are you absolutely sure? All your data will be lost forever.")) return;
+    setBusy(true); setMsg("");
+    try {
+      const { error } = await supabase.rpc("delete_my_account");
+      if (error) { setBusy(false); return setMsg("Delete failed: " + error.message); }
+      await handleLogout();
+    } catch (e) {
+      setBusy(false); setMsg("Delete failed: " + e.message);
+    }
   };
 
   const loadProfile = async () => {
@@ -1314,8 +1395,8 @@ function App() {
     }
   };
 
-  const message = msg ? (<p style={{ color: "#ed4956", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{msg}</p>) : null;
-  const okMessage = okMsg ? (<p style={{ color: "#0095f6", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{okMsg}</p>) : null;
+  const message = msg ? (<p style={{ color: "var(--red)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{msg}</p>) : null;
+  const okMessage = okMsg ? (<p style={{ color: "var(--blue)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{okMsg}</p>) : null;
 
   const bottomNavItems = [
     { key: "home", label: "Home", Icon: Home },
@@ -1325,53 +1406,124 @@ function App() {
     { key: "profile", label: "Profile", Icon: User },
   ];
 
-  if (!user || otpStage) {
+  // ================= DEEPSEEK STYLE AUTH SCREENS =================
+  if (!user) {
+    const TermsRow = () => (
+      <div className="auth-terms-row" onClick={() => setAgreedTerms(!agreedTerms)}>
+        <span className={`auth-terms-check ${agreedTerms ? "checked" : ""}`}>
+          {agreedTerms && <Check size={13} strokeWidth={3} />}
+        </span>
+        <span>
+          I confirm that I have read and agree to{" "}
+          <b onClick={(e) => { e.stopPropagation(); navigate("/terms"); }}>Terms of Use</b> and{" "}
+          <b onClick={(e) => { e.stopPropagation(); navigate("/privacy"); }}>Privacy Policy</b>
+        </span>
+      </div>
+    );
+
+    if (page === "privacy" || page === "terms") {
+      const isPriv = page === "privacy";
+      return (
+        <div className="auth-page" style={{ maxWidth: 680, margin: "0 auto" }}>
+          <div className="auth-topbar">
+            <button className="auth-back-btn" onClick={() => navigate("/auth")}><ArrowLeft size={20} /></button>
+          </div>
+          <h2 style={{ margin: "12px 0 6px" }}>{isPriv ? "Privacy Policy" : "Terms of Use"}</h2>
+          <div style={{ fontSize: 14, lineHeight: 1.7, color: "var(--text-2)" }}>
+            <p><b>Welcome to Love Junction.</b> Love Junction is an 18+ public social media platform. Your privacy and safety matter to us.</p>
+            <p>We collect account details (email, profile info) and user content (posts, reels, stories, messages) strictly to operate the platform safely.</p>
+            <p>{isPriv ? "We never sell your personal data. You can set your account private, block/report users, or permanently delete your account anytime from Privacy & Security." : "By using Love Junction you confirm you are 18+, agree not to post harmful or illegal content, and accept moderation/ban policies for violations."}</p>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#fafafa", padding: 16 }}>
-        <div style={{ background: "#fff", border: "1px solid #dbdbdb", borderRadius: 12, padding: 28, width: "100%", maxWidth: 360, textAlign: "center" }}>
-          <h1 style={{ margin: "0 0 6px", fontSize: 26, fontWeight: 800 }}>Love Junction</h1>
-          {!otpStage ? (
-            <>
-              <p style={{ color: "#737373", fontSize: 14, marginBottom: 18 }}>
-                {authMode === "login" ? "Log in to your account" : "Sign up to see photos & reels (18+)"}
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {authMode === "signup" && (
-                  <>
-                    <input type="text" placeholder="Full Name" value={name} onChange={(e) => setName(e.target.value)} />
-                    <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} title="Date of Birth (18+ only)" />
-                  </>
-                )}
-                <input type="email" placeholder="Gmail / Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                {message}{okMessage}
-                <button className="start" disabled={busy} onClick={authMode === "login" ? handleLogin : handleSignup}>
-                  {busy ? "Please wait..." : (authMode === "login" ? "Log in" : "Create Account & Send OTP")}
-                </button>
-              </div>
-              <div style={{ marginTop: 16, fontSize: 13, color: "#737373" }}>
-                {authMode === "login" ? (
-                  <>Don't have an account? <span style={{ color: "#0095f6", fontWeight: 600, cursor: "pointer" }} onClick={() => { setAuthMode("signup"); setMsg(""); setOkMsg(""); }}>Sign up</span></>
-                ) : (
-                  <>Have an account? <span style={{ color: "#0095f6", fontWeight: 600, cursor: "pointer" }} onClick={() => { setAuthMode("login"); setMsg(""); setOkMsg(""); }}>Log in</span></>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <p style={{ color: "#737373", fontSize: 14, marginBottom: 12 }}>
-                Enter the 6-digit verification code sent to <b>{email}</b>.
-              </p>
-              {okMessage}{message}
-              <input type="text" maxLength={6} placeholder="6-digit OTP" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} style={{ textAlign: "center", fontSize: 20, letterSpacing: 6, marginBottom: 12 }} />
-              <button className="start" style={{ width: "100%" }} disabled={busy} onClick={verifyOtpAndFinish}>
-                {busy ? "Verifying..." : "Verify OTP & Open Account"}
-              </button>
-              <button className="ig-edit-btn" style={{ width: "100%", marginTop: 8 }} onClick={() => { setOtpStage(false); setPendingSignup(null); setMsg(""); }}>Back</button>
-            </>
+      <div className="auth-page">
+        <div className="auth-topbar">
+          {authScreen !== "landing" && (
+            <button className="auth-back-btn" onClick={() => { setAuthScreen("landing"); setMsg(""); setOkMsg(""); }}>
+              <ArrowLeft size={20} />
+            </button>
           )}
         </div>
-        <p style={{ fontSize: 12, color: "#8e8e8e", marginTop: 16 }}>18+ Public Social Media Platform • © 2026 Love Junction</p>
+
+        {authScreen === "landing" && (
+          <>
+            <div className="auth-center-hero">
+              <div className="auth-logo-box">
+                <Heart size={40} color="#e11d48" fill="#e11d48" />
+              </div>
+              <h1 className="auth-brand-title">love junction</h1>
+            </div>
+            <div className="auth-bottom-area">
+              {message}{okMessage}
+              <button className="auth-pill-btn" disabled={busy} onClick={handleGoogleLogin}>
+                <GoogleIcon /> Continue with Google
+              </button>
+              <button className="auth-pill-btn" onClick={() => { setAuthScreen("password"); setMsg(""); setOkMsg(""); }}>
+                <Lock size={18} /> Continue with Password
+              </button>
+              <button className="auth-pill-btn" onClick={() => { setAuthScreen("signup"); setMsg(""); setOkMsg(""); }}>
+                Sign up
+              </button>
+              <TermsRow />
+            </div>
+          </>
+        )}
+
+        {authScreen === "password" && (
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Log in with password</h2>
+            {message}{okMessage}
+            <input className="auth-input-box" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <span className="auth-forgot-link" onClick={async () => {
+              if (!email.trim()) return setMsg("Enter your email first.");
+              const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+              if (error) setMsg(error.message); else setOkMsg("Password reset link sent to email.");
+            }}>Forgot password?</span>
+            <button className="auth-blue-btn" disabled={busy} onClick={handleLogin}>
+              {busy ? "Logging in..." : "Log in"}
+            </button>
+            <div style={{ marginTop: 18 }}><TermsRow /></div>
+          </div>
+        )}
+
+        {authScreen === "signup" && (
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Sign up</h2>
+            {message}{okMessage}
+            <input className="auth-input-box" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <div className="auth-code-row">
+              <input type="text" maxLength={6} placeholder="Code" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} />
+              <button type="button" className="auth-send-code" disabled={busy} onClick={sendSignupOtp}>
+                {otpSent ? "Resend code" : "Send code"}
+              </button>
+            </div>
+            <button className="auth-blue-btn" disabled={busy} onClick={otpSent ? verifyOtpAndFinish : sendSignupOtp}>
+              {busy ? "Please wait..." : "Sign up"}
+            </button>
+            <div style={{ marginTop: 18 }}><TermsRow /></div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1380,14 +1532,16 @@ function App() {
 
   return (
     <div className="app">
-      {!hideChrome && (
+	      {!hideChrome && (
         <aside className="ig-sidebar">
           <div className="ig-logo" onClick={() => go("home")}>Love Junction</div>
           <button className="ig-side-item" onClick={() => go("home")}><Home size={22} /> Home</button>
           <button className="ig-side-item" onClick={() => go("discover")}><Search size={22} /> Search</button>
           <button className="ig-side-item" onClick={() => go("reels")}><Clapperboard size={22} /> Reels</button>
           <button className="ig-side-item" onClick={() => go("likes")}><Heart size={22} /> Activity</button>
-          <button className="ig-side-item" onClick={() => go("matches")}><Send size={22} strokeWidth={2.8} /> Messages {unreadCount > 0 && <span style={{ background: "#ed4956", color: "#fff", fontSize: 11, padding: "1px 6px", borderRadius: 10 }}>{unreadCount}</span>}</button>
+          <button className="ig-side-item" onClick={() => go("matches")}>
+            <Send size={22} strokeWidth={2.8} /> Messages {unreadCount > 0 && <span style={{ background: "var(--red)", color: "#fff", fontSize: 11, padding: "1px 6px", borderRadius: 10 }}>{unreadCount}</span>}
+          </button>
           <button className="ig-side-item" onClick={() => go("profile")}><User size={22} /> Profile</button>
           {isAdmin && <button className="ig-side-item" onClick={() => go("admin")}><Shield size={22} /> Admin</button>}
           <button className="ig-side-item" onClick={handleLogout}><LogOut size={22} /> Log out</button>
@@ -1400,9 +1554,9 @@ function App() {
             <div className="ig-logo" style={{ padding: 0 }} onClick={() => go("home")}>Love Junction</div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <button className="ig-topbar-btn" onClick={() => go("matches")} style={{ position: "relative" }} title="Messages">
-                <Send size={25} strokeWidth={3} color="#111" />
+                <Send size={25} strokeWidth={3} color="var(--text)" />
                 {unreadCount > 0 && (
-                  <span style={{ position: "absolute", top: 0, right: 0, background: "#ed4956", color: "#fff", fontSize: 10, padding: "1px 5px", borderRadius: 10, fontWeight: 700 }}>{unreadCount}</span>
+                  <span style={{ position: "absolute", top: 0, right: 0, background: "var(--red)", color: "#fff", fontSize: 10, padding: "1px 5px", borderRadius: 10, fontWeight: 700 }}>{unreadCount}</span>
                 )}
               </button>
             </div>
@@ -1412,29 +1566,29 @@ function App() {
         {page === "home" && (
           <main className="hero">
             {message}{okMessage}
-            <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "8px 4px 14px", borderBottom: "1px solid #efefef", marginBottom: 12 }}>
+            <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "8px 4px 14px", borderBottom: "1px solid var(--border)", marginBottom: 12 }}>
               <div style={{ textAlign: "center", minWidth: 68 }}>
                 <label style={{ cursor: "pointer" }}>
-                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-                    {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <User size={26} color="#737373" />}
-                    <span style={{ position: "absolute", bottom: 0, right: 0, width: 20, height: 20, borderRadius: "50%", background: "#0095f6", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff" }}><Plus size={12} /></span>
+                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "var(--btn-gray)", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+                    {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <User size={26} color="var(--muted)" />}
+                    <span style={{ position: "absolute", bottom: 0, right: 0, width: 20, height: 20, borderRadius: "50%", background: "var(--blue)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid var(--surface)" }}><Plus size={12} /></span>
                   </div>
                   <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCreateMediaSelected(f, "STORY"); }} />
                 </label>
-                <div style={{ fontSize: 11, marginTop: 4, color: "#111" }}>Your story</div>
+                <div style={{ fontSize: 11, marginTop: 4, color: "var(--text)" }}>Your story</div>
               </div>
               {stories.map((g) => (
                 <div key={g.user.id} style={{ textAlign: "center", cursor: "pointer", minWidth: 68 }} onClick={() => openStoryViewer(g, 0)}>
                   <Avatar url={g.user.avatar_url} size={58} ring />
-                  <div style={{ fontSize: 11, marginTop: 4, color: "#111", maxWidth: 68, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ fontSize: 11, marginTop: 4, color: "var(--text)", maxWidth: 68, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {g.user.id === user.id ? "You" : (g.user.username || g.user.name?.split(" ")[0] || "User")}
                   </div>
                 </div>
               ))}
             </div>
 
-            {busy && feedPosts.length === 0 && <p style={{ textAlign: "center", color: "#737373" }}>Loading feed...</p>}
-            {!busy && feedPosts.length === 0 && <p style={{ textAlign: "center", color: "#737373" }}>No posts yet. Tap + on Profile to share!</p>}
+            {busy && feedPosts.length === 0 && <p style={{ textAlign: "center", color: "var(--muted)" }}>Loading feed...</p>}
+            {!busy && feedPosts.length === 0 && <p style={{ textAlign: "center", color: "var(--muted)" }}>No posts yet. Tap + on Profile to share!</p>}
 
             {feedPosts.map((p) => {
               const liked = likedByMe.includes(p.id);
@@ -1448,17 +1602,17 @@ function App() {
                       <b style={{ cursor: "pointer", fontSize: 14 }} onClick={() => openUserProfile(p.profile)}>
                         {p.profile?.username || p.profile?.name || "member"}
                       </b>
-                      {p.location && <div style={{ color: "#737373", fontSize: 11, display: "flex", alignItems: "center", gap: 2 }}><MapPin size={11} /> {p.location}</div>}
+                      {p.location && <div style={{ color: "var(--muted)", fontSize: 11, display: "flex", alignItems: "center", gap: 2 }}><MapPin size={11} /> {p.location}</div>}
                     </div>
-                    <button onClick={() => setOpenMenu(openMenu === "post-" + p.id ? null : "post-" + p.id)} style={{ marginLeft: "auto", background: "transparent", border: "none", padding: 4, color: "#111" }}>
+                    <button onClick={() => setOpenMenu(openMenu === "post-" + p.id ? null : "post-" + p.id)} style={{ marginLeft: "auto", background: "transparent", border: "none", padding: 4, color: "var(--text)" }}>
                       <MoreHorizontal size={20} />
                     </button>
                     {openMenu === "post-" + p.id && (
-                      <div style={{ position: "absolute", right: 10, top: 44, background: "#fff", borderRadius: 10, boxShadow: "0 2px 12px rgba(0,0,0,0.18)", padding: 6, zIndex: 50, minWidth: 150 }}>
+                      <div style={{ position: "absolute", right: 10, top: 44, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 6, zIndex: 50, minWidth: 150 }}>
                         <button onClick={() => { sharePostLink(p); setOpenMenu(null); }} style={menuBtnStyle}><Share2 size={16} /> Share</button>
                         <button onClick={() => { toggleSavePost(p.id); setOpenMenu(null); }} style={menuBtnStyle}><Bookmark size={16} /> Save</button>
                         {mine ? (
-                          <button onClick={() => { deletePost(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "#ed4956" }}><Trash2 size={16} /> Delete</button>
+                          <button onClick={() => { deletePost(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={16} /> Delete</button>
                         ) : (
                           <>
                             <button onClick={() => { reportUser(p.profile); setOpenMenu(null); }} style={menuBtnStyle}><Flag size={16} /> Report</button>
@@ -1483,16 +1637,16 @@ function App() {
                   <div style={{ padding: "8px 12px 12px" }}>
                     <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 6 }}>
                       <button onClick={() => toggleLike(p.id)} style={{ background: "transparent", border: "none", padding: 0 }}>
-                        <Heart size={22} fill={liked ? "#ed4956" : "none"} color={liked ? "#ed4956" : "#111"} />
+                        <Heart size={22} fill={liked ? "var(--red)" : "none"} color={liked ? "var(--red)" : "var(--text)"} />
                       </button>
                       <button onClick={() => openCommentsFor(p.id)} style={{ background: "transparent", border: "none", padding: 0 }}>
-                        <MessageCircle size={22} />
+                        <MessageCircle size={22} color="var(--text)" />
                       </button>
                       <button onClick={() => sharePostLink(p)} style={{ background: "transparent", border: "none", padding: 0 }}>
-                        <Share2 size={22} />
+                        <Share2 size={22} color="var(--text)" />
                       </button>
                       <button onClick={() => toggleSavePost(p.id)} style={{ marginLeft: "auto", background: "transparent", border: "none", padding: 0 }}>
-                        <Bookmark size={22} />
+                        <Bookmark size={22} color="var(--text)" />
                       </button>
                     </div>
                     {count > 0 && <div style={{ fontWeight: 700, fontSize: 14, textAlign: "left" }}>{count} likes</div>}
@@ -1514,7 +1668,7 @@ function App() {
                         </div>
                       </div>
                     )}
-                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, color: "#8e8e8e", fontSize: 11 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, color: "var(--muted-2)", fontSize: 11 }}>
                       <span>{timeAgo(p.created_at)}</span>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><Play size={10} /> {formatViews(p.views || 0)} views</span>
                     </div>
@@ -1522,8 +1676,8 @@ function App() {
                 </div>
               );
             })}
-            {feedLoadingMore && <p style={{ textAlign: "center", color: "#737373" }}>Loading more...</p>}
-            {!feedHasMore && feedPosts.length > 0 && <p style={{ textAlign: "center", color: "#aaa", fontSize: 12 }}>You're all caught up</p>}
+            {feedLoadingMore && <p style={{ textAlign: "center", color: "var(--muted)" }}>Loading more...</p>}
+            {!feedHasMore && feedPosts.length > 0 && <p style={{ textAlign: "center", color: "var(--muted-2)", fontSize: 12 }}>You're all caught up</p>}
           </main>
         )}
 
@@ -1535,14 +1689,14 @@ function App() {
             </div>
             {message}{okMessage}
             {busy && <p>Loading...</p>}
-            {!busy && notifs.length === 0 && <p style={{ color: "#737373", textAlign: "center", padding: "18px 0" }}>No notifications yet.</p>}
+            {!busy && notifs.length === 0 && <p style={{ color: "var(--muted)", textAlign: "center", padding: "18px 0" }}>No notifications yet.</p>}
             <div>
               {notifs.map((n) => (
-                <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", borderBottom: "1px solid #efefef", cursor: "pointer", background: n.is_read ? "#fff" : "#f0f8ff" }}
+                <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 4px", borderBottom: "1px solid var(--border)", cursor: "pointer", background: n.is_read ? "transparent" : "rgba(59,130,246,0.08)" }}
                   onClick={() => n.actor && openUserProfile(n.actor)}>
                   <Avatar url={n.actor?.avatar_url} size={42} />
                   <div style={{ flex: 1, fontSize: 14 }}>
-                    <b>@{n.actor?.username || n.actor?.name || "user"}</b> {n.body} <span style={{ color: "#8e8e8e", fontSize: 12, marginLeft: 6 }}>{timeAgo(n.created_at)}</span>
+                    <b>@{n.actor?.username || n.actor?.name || "user"}</b> {n.body} <span style={{ color: "var(--muted-2)", fontSize: 12, marginLeft: 6 }}>{timeAgo(n.created_at)}</span>
                   </div>
                 </div>
               ))}
@@ -1551,15 +1705,15 @@ function App() {
               <div style={{ marginTop: 24 }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Suggested for you</h3>
                 {suggestedUsers.filter((s) => !dismissedSuggestions.includes(s.id)).map((s) => (
-                  <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid #efefef" }}>
+                  <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
                     <Avatar url={s.avatar_url} size={44} onClick={() => openUserProfile(s)} />
                     <div style={{ flex: 1, textAlign: "left" }}>
                       <b style={{ fontSize: 14, cursor: "pointer" }} onClick={() => openUserProfile(s)}>{s.username || s.name}</b>
-                      <div style={{ fontSize: 12, color: "#737373" }}>{s.display_name || s.name}</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{s.display_name || s.name}</div>
                     </div>
                     <button className="start" style={{ padding: "6px 14px", fontSize: 13 }} onClick={() => followUser(s.id)}>Follow</button>
                     <button onClick={() => setDismissedSuggestions([...dismissedSuggestions, s.id])} style={{ background: "transparent", border: "none", padding: 4 }}>
-                      <X size={16} color="#737373" />
+                      <X size={16} color="var(--muted)" />
                     </button>
                   </div>
                 ))}
@@ -1617,7 +1771,7 @@ function App() {
                 <h4 style={{ margin: "0 0 8px" }}>Trending Hashtags</h4>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {trendingTags.map((t) => (
-                    <button key={t.id} onClick={() => searchProfiles("#" + t.tag)} style={{ padding: "6px 12px", borderRadius: 20, background: "#efefef", border: "none", fontSize: 13 }}>
+                    <button key={t.id} onClick={() => searchProfiles("#" + t.tag)} style={{ padding: "6px 12px", borderRadius: 20, background: "var(--btn-gray)", border: "none", fontSize: 13, color: "var(--text)" }}>
                       #{t.tag} ({t.count})
                     </button>
                   ))}
@@ -1629,7 +1783,7 @@ function App() {
                 <h4 style={{ margin: "0 0 8px", textAlign: "left" }}>Posts for {searchQuery}</h4>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
                   {hashtagPosts.map((p) => (
-                    <div key={p.id} style={{ cursor: "pointer", aspectRatio: "1/1", overflow: "hidden", background: "#f2f2f2" }} onClick={() => openPostView(p.id)}>
+                    <div key={p.id} style={{ cursor: "pointer", aspectRatio: "1/1", overflow: "hidden", background: "var(--btn-gray)" }} onClick={() => openPostView(p.id)}>
                       {p.image_url ? <img src={p.image_url} alt="post" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ padding: 8, fontSize: 12 }}>{p.caption}</div>}
                     </div>
                   ))}
@@ -1638,15 +1792,15 @@ function App() {
             )}
             {searchQuery.trim() !== "" && !searchQuery.startsWith("#") && (
               <div style={{ marginBottom: 16 }}>
-                {searchResults.length === 0 && <p style={{ color: "#737373" }}>No accounts found.</p>}
+                {searchResults.length === 0 && <p style={{ color: "var(--muted)" }}>No accounts found.</p>}
                 {searchResults.map((c) => (
-                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => openUserProfile(c)}>
+                  <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => openUserProfile(c)}>
                     <Avatar url={c.avatar_url} size={48} />
                     <div style={{ textAlign: "left", flex: 1 }}>
                       <b style={{ fontSize: 14 }}>{c.username || c.name}</b>
-                      <div style={{ fontSize: 12, color: "#737373" }}>{c.display_name || c.name} {c.city ? "• " + c.city : ""}</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{c.display_name || c.name} {c.city ? "• " + c.city : ""}</div>
                     </div>
-                    <ChevronRight size={18} color="#8e8e8e" />
+                    <ChevronRight size={18} color="var(--muted-2)" />
                   </div>
                 ))}
               </div>
@@ -1661,7 +1815,7 @@ function App() {
               <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 4, fontWeight: 700, fontSize: 18 }}>
                 {me.username || "user"} <ChevronDown size={18} />
               </div>
-              <button style={{ background: "transparent", border: "none" }} onClick={() => go("discover")}><Pencil size={22} /></button>
+              <button style={{ background: "transparent", border: "none", color: "var(--text)" }} onClick={() => go("discover")}><Pencil size={22} /></button>
             </div>
             <input type="text" placeholder="Search messages" style={{ marginBottom: 14 }} />
             {message}{okMessage}
@@ -1669,8 +1823,8 @@ function App() {
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 0 14px" }}>
               <div style={{ textAlign: "center", minWidth: 74 }}>
                 <div onClick={() => { setNoteDraft(me.note_text || ""); setNoteModalOpen(true); }} style={{ cursor: "pointer" }}>
-                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#efefef", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", position: "relative" }}>
-                    {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <Plus size={24} />}
+                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "var(--btn-gray)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", position: "relative", overflow: "hidden" }}>
+                    {me.avatar_url ? <img src={me.avatar_url} alt="" style={{ width: 60, height: 60, borderRadius: "50%", objectFit: "cover" }} /> : <Plus size={24} color="var(--text)" />}
                   </div>
                 </div>
                 <div style={{ fontSize: 12, marginTop: 4 }}>{me.note_text ? me.note_text.slice(0, 16) : "Your note"}</div>
@@ -1680,7 +1834,7 @@ function App() {
                   <div style={{ width: 62, height: 62, borderRadius: "50%", margin: "0 auto", padding: 2, background: "linear-gradient(45deg,#f09433,#dc2743,#bc1888)" }}>
                     <Avatar url={n.avatar_url} size={56} />
                   </div>
-                  <div style={{ fontSize: 11, marginTop: 3, color: "#111", maxWidth: 72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ fontSize: 11, marginTop: 3, color: "var(--text)", maxWidth: 72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {n.note_text}
                   </div>
                 </div>
@@ -1689,10 +1843,10 @@ function App() {
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Messages</h3>
-              <span style={{ color: "#0095f6", fontWeight: 600, fontSize: 14 }}>Requests</span>
+              <span style={{ color: "var(--blue)", fontWeight: 600, fontSize: 14 }}>Requests</span>
             </div>
             {busy && <p>Loading...</p>}
-            {!busy && matchList.length === 0 && <p style={{ color: "#737373", fontSize: 14 }}>No messages yet.</p>}
+            {!busy && matchList.length === 0 && <p style={{ color: "var(--muted)", fontSize: 14 }}>No messages yet.</p>}
             <div>
               {matchList.map((m) => {
                 const meta = chatMeta[m.id] || {};
@@ -1701,18 +1855,18 @@ function App() {
                   <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", cursor: "pointer" }} onClick={() => openChat(m)}>
                     <div style={{ position: "relative" }}>
                       <Avatar url={m.avatar_url} size={54} ring />
-                      {online && <span style={{ position: "absolute", bottom: 6, right: 4, width: 12, height: 12, borderRadius: "50%", background: "#22c55e", border: "2px solid #fff" }} />}
+                      {online && <span style={{ position: "absolute", bottom: 6, right: 4, width: 12, height: 12, borderRadius: "50%", background: "#22c55e", border: "2px solid var(--surface)" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 14 }}>{m.username || m.name || "user"}</div>
-                      <div style={{ fontSize: 13, color: meta.unread > 0 ? "#111" : "#737373", fontWeight: meta.unread > 0 ? 600 : 400, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div style={{ fontSize: 13, color: meta.unread > 0 ? "var(--text)" : "var(--muted)", fontWeight: meta.unread > 0 ? 600 : 400, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {meta.lastMsg || "Start chatting"}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 11, color: "#8e8e8e" }}>{meta.time}</div>
+                      <div style={{ fontSize: 11, color: "var(--muted-2)" }}>{meta.time}</div>
                       {meta.unread > 0 && (
-                        <span style={{ display: "inline-block", background: "#0095f6", color: "#fff", fontSize: 11, borderRadius: 10, padding: "1px 6px", fontWeight: 700, marginTop: 4 }}>{meta.unread}</span>
+                        <span style={{ display: "inline-block", background: "var(--blue)", color: "#fff", fontSize: 11, borderRadius: 10, padding: "1px 6px", fontWeight: 700, marginTop: 4 }}>{meta.unread}</span>
                       )}
                     </div>
                   </div>
@@ -1727,7 +1881,7 @@ function App() {
                     <Avatar url={s.avatar_url} size={44} onClick={() => openUserProfile(s)} />
                     <div style={{ flex: 1, textAlign: "left" }}>
                       <b style={{ fontSize: 14 }}>{s.username || s.name}</b>
-                      <div style={{ fontSize: 12, color: "#737373" }}>Suggested for you</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>Suggested for you</div>
                     </div>
                     <button className="start" style={{ padding: "6px 14px", fontSize: 13 }} onClick={() => followUser(s.id)}>Follow</button>
                   </div>
@@ -1738,32 +1892,32 @@ function App() {
         )}
 
         {page === "chat" && chatWith && (
-          <main style={{ position: "fixed", inset: 0, background: "#fff", zIndex: 600, display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid #efefef" }}>
-              <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", color: "#111" }}><ArrowLeft size={24} /></button>
+          <main style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 600, display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+              <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", color: "var(--text)" }}><ArrowLeft size={24} /></button>
               <Avatar url={chatWith.avatar_url} size={38} ring onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
               <div style={{ textAlign: "left" }}>
                 <b style={{ fontSize: 15 }}>{chatWith.username || chatWith.name || "chat"}</b>
-                <div style={{ fontSize: 11, color: "#737373" }}>
-                  {typing ? <span style={{ color: "#0095f6" }}>typing...</span> : (onlineIds.includes(chatWith.id) ? "Active now" : "Offline")}
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {typing ? <span style={{ color: "var(--blue)" }}>typing...</span> : (onlineIds.includes(chatWith.id) ? "Active now" : "Offline")}
                 </div>
               </div>
-              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "#111" }}>
+              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "var(--text)" }}>
                 <MoreHorizontal size={22} />
               </button>
               {openMenu === "chat" && (
-                <div style={{ position: "absolute", right: 14, top: 54, background: "#fff", borderRadius: 10, boxShadow: "0 2px 12px rgba(0,0,0,0.18)", padding: 6, zIndex: 700 }}>
+                <div style={{ position: "absolute", right: 14, top: 54, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 6, zIndex: 700 }}>
                   <button onClick={() => { reportUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Flag size={16} /> Report</button>
                   <button onClick={() => { blockUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Ban size={16} /> Block</button>
                 </div>
               )}
             </div>
             {message && <div style={{ padding: "6px 14px" }}>{message}</div>}
-            <div style={{ flex: 1, overflowY: "auto", padding: "16px 14px", background: "#fff" }}>
+            <div style={{ flex: 1, overflowY: "auto", padding: "16px 14px", background: "var(--bg)" }}>
               <div style={{ textAlign: "center", marginBottom: 18 }}>
                 <Avatar url={chatWith.avatar_url} size={84} onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
                 <div style={{ fontWeight: 700, marginTop: 8, fontSize: 16 }}>{chatWith.username || chatWith.name}</div>
-                <div style={{ color: "#737373", fontSize: 13, marginBottom: 10 }}>@{chatWith.username || "user"}</div>
+                <div style={{ color: "var(--muted)", fontSize: 13, marginBottom: 10 }}>@{chatWith.username || "user"}</div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
                   <button className="ig-edit-btn" onClick={() => openUserProfile(chatWith)}>View profile</button>
                   {chatWith.id !== user.id && (
@@ -1783,16 +1937,16 @@ function App() {
                     {m.image_url ? (
                       <div style={{ textAlign: isMine ? "right" : "left", maxWidth: "72%" }}>
                         <img src={m.image_url} alt="chat" onClick={() => setFullImage(m.image_url)} style={{ width: "100%", borderRadius: 14, cursor: "pointer" }} />
-                        <div style={{ fontSize: 10, color: "#8e8e8e" }}>{timeAgo(m.created_at)}</div>
+                        <div style={{ fontSize: 10, color: "var(--muted-2)" }}>{timeAgo(m.created_at)}</div>
                       </div>
                     ) : (
                       <div style={{ maxWidth: "78%", textAlign: "left" }}>
-                        <span style={{ display: "inline-block", background: isMine ? "#0095f6" : "#efefef", color: isMine ? "#fff" : "#111", padding: "9px 13px", borderRadius: 18, fontSize: 15 }}>
+                        <span style={{ display: "inline-block", background: isMine ? "var(--blue)" : "var(--btn-gray)", color: isMine ? "#fff" : "var(--text)", padding: "9px 13px", borderRadius: 18, fontSize: 15 }}>
                           {m.body}
                         </span>
-                        <div style={{ fontSize: 10, color: "#8e8e8e", marginTop: 2, display: "flex", alignItems: "center", gap: 4, justifyContent: isMine ? "flex-end" : "flex-start" }}>
+                        <div style={{ fontSize: 10, color: "var(--muted-2)", marginTop: 2, display: "flex", alignItems: "center", gap: 4, justifyContent: isMine ? "flex-end" : "flex-start" }}>
                           <span>{timeAgo(m.created_at)}</span>
-                          {isMine && (isRead ? <CheckCheck size={14} color="#0095f6" /> : <Check size={14} color="#8e8e8e" />)}
+                          {isMine && (isRead ? <CheckCheck size={14} color="var(--blue)" /> : <Check size={14} color="var(--muted)" />)}
                         </div>
                       </div>
                     )}
@@ -1801,18 +1955,18 @@ function App() {
               })}
               <div ref={endRef} />
             </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid #efefef" }}>
-              <label style={{ cursor: "pointer", display: "flex", alignItems: "center", color: "#111" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid var(--border)" }}>
+              <label style={{ cursor: "pointer", display: "flex", alignItems: "center", color: "var(--text)" }}>
                 <Camera size={24} />
                 <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
               </label>
               {chatImage && <button className="start" style={{ padding: "4px 10px" }} onClick={sendImage} disabled={chatUploading}>{chatUploading ? "..." : "Send"}</button>}
-              <div style={{ flex: 1, display: "flex", alignItems: "center", background: "#efefef", borderRadius: 22, padding: "4px 12px" }}>
+              <div style={{ flex: 1, display: "flex", alignItems: "center", background: "var(--btn-gray)", borderRadius: 22, padding: "4px 12px" }}>
                 <input type="text" placeholder="Message..." value={chatText}
-                  style={{ flex: 1, border: "none", background: "transparent", padding: "8px 0", outline: "none" }}
+                  style={{ flex: 1, border: "none", background: "transparent", padding: "8px 0", outline: "none", color: "var(--text)" }}
                   onChange={(e) => { setChatText(e.target.value); setTypingStatus(e.target.value.trim() !== ""); }}
                   onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
-                <button style={{ background: "transparent", border: "none", color: "#0095f6", fontWeight: 700 }} onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
+                <button style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 700 }} onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
               </div>
             </div>
           </main>
@@ -1821,24 +1975,24 @@ function App() {
         {page === "profile" && (
           <main className="hero" style={{ maxWidth: 935, position: "relative" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <button onClick={() => setCreateSheetOpen(true)} style={{ background: "transparent", border: "none", color: "#111" }} title="Create">
+              <button onClick={() => setCreateSheetOpen(true)} style={{ background: "transparent", border: "none", color: "var(--text)" }} title="Create">
                 <Plus size={26} />
               </button>
               <div style={{ display: "flex", alignItems: "center", gap: 4, fontWeight: 700, fontSize: 18 }}>
                 {me.username || "user"} <ChevronDown size={16} />
               </div>
               <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <button onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")} style={{ background: "transparent", border: "none", color: "#111" }}>
+                <button onClick={() => setOpenMenu(openMenu === "profile" ? null : "profile")} style={{ background: "transparent", border: "none", color: "var(--text)" }}>
                   <Menu size={24} />
                 </button>
               </div>
               {openMenu === "profile" && (
-                <div style={{ position: "absolute", right: 10, top: 36, background: "#fff", borderRadius: 12, boxShadow: "0 4px 16px rgba(0,0,0,0.2)", padding: 6, zIndex: 100, minWidth: 210 }}>
+                <div style={{ position: "absolute", right: 10, top: 36, background: "var(--surface)", borderRadius: 12, boxShadow: "0 4px 16px var(--shadow)", padding: 6, zIndex: 100, minWidth: 210 }}>
                   <button onClick={() => { setOpenMenu(null); setMsg(""); setOkMsg(""); navigate("/settings"); }} style={menuBtnStyle}><Settings size={18} /> Settings and activity</button>
                   <button onClick={() => { setOpenMenu(null); navigate("/privacy_security"); }} style={menuBtnStyle}><ShieldCheck size={18} /> Privacy & Security</button>
                   <button onClick={() => { setOpenMenu(null); navigate("/privacy"); }} style={menuBtnStyle}><Lock size={18} /> Privacy Policy</button>
                   <button onClick={() => { setOpenMenu(null); navigate("/terms"); }} style={menuBtnStyle}><FileText size={18} /> Terms of Use</button>
-                  <button onClick={() => { setOpenMenu(null); handleLogout(); }} style={{ ...menuBtnStyle, color: "#ed4956" }}><LogOut size={18} /> Log out</button>
+                  <button onClick={() => { setOpenMenu(null); handleLogout(); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><LogOut size={18} /> Log out</button>
                 </div>
               )}
             </div>
@@ -1849,7 +2003,7 @@ function App() {
               <div style={{ position: "relative" }}>
                 <Avatar url={me.avatar_url} size={86} ring onClick={() => me.avatar_url && setFullImage(me.avatar_url)} />
                 <label style={{ position: "absolute", bottom: 0, right: 0, cursor: "pointer" }}>
-                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: "#0095f6", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", border: "2px solid #fff" }}>
+                  <div style={{ width: 26, height: 26, borderRadius: "50%", background: "var(--blue)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", border: "2px solid var(--surface)" }}>
                     <Plus size={14} />
                   </div>
                   <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => uploadAvatar(e.target.files[0])} disabled={uploading} />
@@ -1858,20 +2012,20 @@ function App() {
               <div style={{ flex: 1, textAlign: "left" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <h2 style={{ margin: 0, fontSize: 20 }}>{me.display_name || me.name || "User"}</h2>
-                  {me.is_private && <span style={{ background: "#efefef", padding: "2px 8px", borderRadius: 8, fontSize: 11, fontWeight: 600 }}>Private</span>}
+                  {me.is_private && <span style={{ background: "var(--btn-gray)", padding: "2px 8px", borderRadius: 8, fontSize: 11, fontWeight: 600 }}>Private</span>}
                 </div>
-                <div style={{ fontSize: 13, color: "#737373", marginBottom: 8 }}>@{me.username || "user"}</div>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>@{me.username || "user"}</div>
                 <div style={{ display: "flex", gap: 20 }}>
-                  <div><b>{myPosts.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>posts</span></div>
-                  <div style={{ cursor: "pointer" }} onClick={() => openFollowList("followers")}><b>{followers.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>followers</span></div>
-                  <div style={{ cursor: "pointer" }} onClick={() => openFollowList("following")}><b>{following.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>following</span></div>
+                  <div><b>{myPosts.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>posts</span></div>
+                  <div style={{ cursor: "pointer" }} onClick={() => openFollowList("followers")}><b>{followers.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>followers</span></div>
+                  <div style={{ cursor: "pointer" }} onClick={() => openFollowList("following")}><b>{following.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>following</span></div>
                 </div>
               </div>
             </div>
 
             <div style={{ textAlign: "left", marginBottom: 12, fontSize: 14 }}>
-              {me.bio ? <div>{me.bio}</div> : <span style={{ color: "#0095f6", fontWeight: 600, cursor: "pointer" }} onClick={() => setEditProfile(true)}>Add your bio</span>}
-              {me.city && <div style={{ color: "#737373", fontSize: 13 }}>📍 {me.city}</div>}
+              {me.bio ? <div>{me.bio}</div> : <span style={{ color: "var(--blue)", fontWeight: 600, cursor: "pointer" }} onClick={() => setEditProfile(true)}>Add your bio</span>}
+              {me.city && <div style={{ color: "var(--muted)", fontSize: 13 }}>📍 {me.city}</div>}
             </div>
 
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
@@ -1891,10 +2045,10 @@ function App() {
                     <option value="">Select Gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
                   </select>
                   <input type="text" value={me.bio} onChange={(e) => setMe({ ...me, bio: e.target.value })} placeholder="Write your bio..." />
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid #efefef" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid var(--border)" }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>Private Account</div>
-                      <div style={{ fontSize: 12, color: "#737373" }}>Only approved followers can see your content.</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>Only approved followers can see your content.</div>
                     </div>
                     <input type="checkbox" checked={!!me.is_private} onChange={(e) => setMe({ ...me, is_private: e.target.checked })} style={{ width: 20, height: 20 }} />
                   </div>
@@ -1912,14 +2066,14 @@ function App() {
             {profileTab === "grid" && (
               myPosts.length === 0 ? (
                 <div className="ig-empty">
-                  <h3 style={{ margin: "0 0 6px", color: "#111" }}>Create your first post</h3>
+                  <h3 style={{ margin: "0 0 6px", color: "var(--text)" }}>Create your first post</h3>
                   <p style={{ fontSize: 13, marginBottom: 14 }}>Make this space your own.</p>
                   <button className="ig-create-btn" onClick={() => setCreateSheetOpen(true)}>Create</button>
                 </div>
               ) : (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
                   {myPosts.map((p) => (
-                    <div key={p.id} style={{ position: "relative", aspectRatio: "1/1", background: "#f2f2f2", overflow: "hidden" }}>
+                    <div key={p.id} style={{ position: "relative", aspectRatio: "1/1", background: "var(--btn-gray)", overflow: "hidden" }}>
                       <div onClick={() => openPostView(p.id)} style={{ width: "100%", height: "100%", cursor: "pointer", position: "relative" }}>
                         {p.image_url && p.post_type === "video" ? (
                           <video src={p.image_url} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -1936,17 +2090,18 @@ function App() {
                         <MoreHorizontal size={14} />
                       </button>
                       {openMenu === "mygrid-" + p.id && (
-                        <div style={{ position: "absolute", right: 4, top: 28, background: "#fff", borderRadius: 8, boxShadow: "0 2px 10px rgba(0,0,0,0.25)", padding: 4, zIndex: 60 }}>
+                        <div style={{ position: "absolute", right: 4, top: 28, background: "var(--surface)", borderRadius: 8, boxShadow: "0 2px 10px var(--shadow)", padding: 4, zIndex: 60 }}>
                           <button onClick={(e) => { e.stopPropagation(); openPostView(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, padding: "6px 10px", fontSize: 12 }}><Pencil size={13} /> Edit</button>
-                          <button onClick={(e) => { e.stopPropagation(); deletePost(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, padding: "6px 10px", fontSize: 12, color: "#ed4956" }}><Trash2 size={13} /> Delete</button>
+                          <button onClick={(e) => { e.stopPropagation(); deletePost(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, padding: "6px 10px", fontSize: 12, color: "var(--red)" }}><Trash2 size={13} /> Delete</button>
                         </div>
                       )}
                     </div>
                   ))}
                 </div>
               )
-            )}   
-               {profileTab === "reels" && (
+            )}
+
+            {profileTab === "reels" && (
               myReels.length === 0 ? (
                 <div className="ig-empty"><h3>No Reels yet</h3><button className="ig-create-btn" onClick={() => setCreateSheetOpen(true)}>Create Reel</button></div>
               ) : (
@@ -1961,8 +2116,8 @@ function App() {
                         <MoreHorizontal size={14} />
                       </button>
                       {openMenu === "myreel-" + r.id && (
-                        <div style={{ position: "absolute", right: 6, top: 30, background: "#fff", borderRadius: 8, padding: 4, zIndex: 60 }}>
-                          <button onClick={() => { deleteReel(r.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "#ed4956", fontSize: 12 }}>Delete</button>
+                        <div style={{ position: "absolute", right: 6, top: 30, background: "var(--surface)", borderRadius: 8, padding: 4, zIndex: 60 }}>
+                          <button onClick={() => { deleteReel(r.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)", fontSize: 12 }}>Delete</button>
                         </div>
                       )}
                     </div>
@@ -1974,17 +2129,17 @@ function App() {
             {profileTab === "saved" && (
               <div style={{ textAlign: "left" }}>
                 <h4 style={{ margin: "0 0 8px" }}>Saved Posts ({savedPosts.length})</h4>
-                {savedPosts.length === 0 ? <p style={{ color: "#737373", fontSize: 13 }}>No saved posts.</p> : (
+                {savedPosts.length === 0 ? <p style={{ color: "var(--muted)", fontSize: 13 }}>No saved posts.</p> : (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4, marginBottom: 18 }}>
                     {savedPosts.map((p) => (
-                      <div key={p.id} onClick={() => openPostView(p.id)} style={{ aspectRatio: "1/1", background: "#f2f2f2", overflow: "hidden", cursor: "pointer" }}>
+                      <div key={p.id} onClick={() => openPostView(p.id)} style={{ aspectRatio: "1/1", background: "var(--btn-gray)", overflow: "hidden", cursor: "pointer" }}>
                         {p.image_url ? <img src={p.image_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ padding: 8, fontSize: 12 }}>{p.caption}</div>}
                       </div>
                     ))}
                   </div>
                 )}
                 <h4 style={{ margin: "0 0 8px" }}>Saved Reels ({savedReels.length})</h4>
-                {savedReels.length === 0 ? <p style={{ color: "#737373", fontSize: 13 }}>No saved reels.</p> : (
+                {savedReels.length === 0 ? <p style={{ color: "var(--muted)", fontSize: 13 }}>No saved reels.</p> : (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
                     {savedReels.map((r) => (
                       <div key={r.id} style={{ aspectRatio: "9/16", background: "#000", overflow: "hidden" }}>
@@ -2012,17 +2167,17 @@ function App() {
                   <Avatar url={viewProfile.avatar_url} size={86} ring onClick={() => viewProfile.avatar_url && setFullImage(viewProfile.avatar_url)} />
                   <div style={{ flex: 1 }}>
                     <h2 style={{ margin: "0 0 4px", fontSize: 19 }}>{viewProfile.display_name || viewProfile.name || "User"}</h2>
-                    <div style={{ fontSize: 13, color: "#737373", marginBottom: 8 }}>@{viewProfile.username || "user"}</div>
+                    <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>@{viewProfile.username || "user"}</div>
                     <div style={{ display: "flex", gap: 20 }}>
-                      <div><b>{viewProfilePosts.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>posts</span></div>
-                      <div><b>{viewProfileFollowers.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>followers</span></div>
-                      <div><b>{viewProfileFollowing.length}</b> <span style={{ color: "#737373", fontSize: 14 }}>following</span></div>
+                      <div><b>{viewProfilePosts.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>posts</span></div>
+                      <div><b>{viewProfileFollowers.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>followers</span></div>
+                      <div><b>{viewProfileFollowing.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>following</span></div>
                     </div>
                   </div>
                 </div>
                 <div style={{ marginBottom: 14, fontSize: 14 }}>
                   {viewProfile.bio && <div>{viewProfile.bio}</div>}
-                  {viewProfile.city && <div style={{ color: "#737373", fontSize: 13 }}>📍 {viewProfile.city}</div>}
+                  {viewProfile.city && <div style={{ color: "var(--muted)", fontSize: 13 }}>📍 {viewProfile.city}</div>}
                 </div>
 
                 {viewProfile.id !== user.id && (
@@ -2042,16 +2197,16 @@ function App() {
 
                 {viewProfilePrivateLocked ? (
                   <div style={{ textAlign: "center", padding: "40px 16px" }}>
-                    <div style={{ width: 84, height: 84, borderRadius: "50%", border: "2px solid #111", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
-                      <Lock size={36} color="#111" />
+                    <div style={{ width: 84, height: 84, borderRadius: "50%", border: "2px solid var(--text)", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+                      <Lock size={36} color="var(--text)" />
                     </div>
                     <h2 style={{ margin: "0 0 8px", fontSize: 22 }}>This profile is private</h2>
-                    <p style={{ color: "#737373", fontSize: 14 }}>Follow this account to see their photos, reels and stories.</p>
+                    <p style={{ color: "var(--muted)", fontSize: 14 }}>Follow this account to see their photos, reels and stories.</p>
                   </div>
                 ) : (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
                     {viewProfilePosts.map((p) => (
-                      <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", aspectRatio: "1/1", background: "#f2f2f2", overflow: "hidden" }}>
+                      <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", aspectRatio: "1/1", background: "var(--btn-gray)", overflow: "hidden" }}>
                         {p.image_url && p.post_type === "video" ? (
                           <video src={p.image_url} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                         ) : p.image_url ? (
@@ -2081,14 +2236,14 @@ function App() {
                 <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 12 }}>
                   <Avatar url={viewPost.profile?.avatar_url} size={38} ring onClick={() => openUserProfile(viewPost.profile)} />
                   <b style={{ cursor: "pointer" }} onClick={() => openUserProfile(viewPost.profile)}>{viewPost.profile?.username || "member"}</b>
-                  <button onClick={() => setOpenMenu(openMenu === "vpost" ? null : "vpost")} style={{ marginLeft: "auto", background: "transparent", border: "none" }}>
+                  <button onClick={() => setOpenMenu(openMenu === "vpost" ? null : "vpost")} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "var(--text)" }}>
                     <MoreHorizontal size={20} />
                   </button>
                   {openMenu === "vpost" && (
-                    <div style={{ position: "absolute", right: 12, top: 44, background: "#fff", borderRadius: 10, padding: 6, zIndex: 50 }}>
+                    <div style={{ position: "absolute", right: 12, top: 44, background: "var(--surface)", borderRadius: 10, padding: 6, zIndex: 50 }}>
                       <button onClick={() => { sharePostLink(viewPost); setOpenMenu(null); }} style={menuBtnStyle}><Share2 size={15} /> Share</button>
                       {viewPost.user_id === user.id && (
-                        <button onClick={() => { deletePost(viewPost.id); setOpenMenu(null); navigate(-1); }} style={{ ...menuBtnStyle, color: "#ed4956" }}><Trash2 size={15} /> Delete</button>
+                        <button onClick={() => { deletePost(viewPost.id); setOpenMenu(null); navigate(-1); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={15} /> Delete</button>
                       )}
                     </div>
                   )}
@@ -2100,8 +2255,8 @@ function App() {
                 ) : null}
                 <div style={{ padding: 12 }}>
                   {viewPost.caption && <p style={{ margin: "0 0 8px", fontSize: 14 }}>{viewPost.caption}</p>}
-                  {viewPost.location && <div style={{ fontSize: 12, color: "#737373" }}>📍 {viewPost.location}</div>}
-                  <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center", fontSize: 13, color: "#737373" }}>
+                  {viewPost.location && <div style={{ fontSize: 12, color: "var(--muted)" }}>📍 {viewPost.location}</div>}
+                  <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center", fontSize: 13, color: "var(--muted)" }}>
                     <span>❤️ {postLikes[viewPost.id] || 0} likes</span>
                     <span>▶ {formatViews(viewPost.views || 0)} views</span>
                     <span>{timeAgo(viewPost.created_at)}</span>
@@ -2112,6 +2267,7 @@ function App() {
           </main>
         )}
 
+        {/* SETTINGS AND ACTIVITY (Theme Light/Dark/System + Sabhi Links Working + Privacy Policy Upar) */}
         {page === "settings" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -2120,89 +2276,109 @@ function App() {
               </button>
               <h2 style={{ margin: 0, fontSize: 18 }}>Settings and activity</h2>
             </div>
-
+            {message}{okMessage}
             <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
-            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, marginBottom: 6 }}>Your account</div>
+            {/* Theme Section (Light / Dark / System) */}
+            <div className="post" style={{ marginBottom: 16 }}>
+              <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>Theme</h3>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+                Choose Light, Dark or System theme. Works on Windows & Phone.
+              </div>
+              <div className="theme-grid">
+                <button type="button" className={`theme-card ${theme === "light" ? "active" : ""}`} onClick={() => setTheme("light")}>
+                  <Sun size={20} /> Light
+                </button>
+                <button type="button" className={`theme-card ${theme === "dark" ? "active" : ""}`} onClick={() => setTheme("dark")}>
+                  <Moon size={20} /> Dark
+                </button>
+                <button type="button" className={`theme-card ${theme === "system" ? "active" : ""}`} onClick={() => setTheme("system")}>
+                  <Monitor size={20} /> System
+                </button>
+              </div>
+            </div>
+
+            <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, marginBottom: 6 }}>Your account</div>
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/privacy_security")}
             >
               <Settings size={22} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Account Center</div>
-                <div style={{ fontSize: 12, color: "#737373" }}>Password, security, personal details</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>Password, security, personal details</div>
               </div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
-            <div style={{ fontSize: 12, color: "#737373", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
+            <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, margin: "16px 0 6px" }}>How you use Love Junction</div>
 
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => { setProfileTab("saved"); navigate("/profile"); }}
             >
               <Bookmark size={22} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Saved</div>
-                <div style={{ fontSize: 12, color: "#737373" }}>Saved posts and reels</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>Saved posts and reels</div>
               </div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/likes")}
             >
               <Bell size={22} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Notifications</div>
-                <div style={{ fontSize: 12, color: "#737373" }}>Push, likes, comments, follows</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>Push, likes, comments, follows</div>
               </div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/privacy_security")}
             >
               <ShieldCheck size={22} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Privacy & Security</div>
-                <div style={{ fontSize: 12, color: "#737373" }}>Private account, blocked users, 2FA, 18+ safety</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>Private account, blocked users, 2FA, 18+ safety</div>
               </div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/privacy")}
             >
               <Lock size={22} />
               <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/terms")}
             >
               <FileText size={22} />
               <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Terms of Use</div>
-              <ChevronRight size={18} color="#737373" />
+              <ChevronRight size={18} color="var(--muted)" />
             </div>
 
             <div style={{ marginTop: 18 }}>
-              <button className="start" onClick={handleLogout} style={{ width: "100%", background: "#ed4956" }}>
+              <button className="start" onClick={handleLogout} style={{ width: "100%", background: "var(--red)" }}>
                 Log out
               </button>
             </div>
           </main>
         )}
 
+        {/* PRIVACY & SECURITY (People Section + Delete Account Permanent) */}
         {page === "privacy_security" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <button onClick={() => navigate("/settings")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
             <h2 style={{ margin: "0 0 12px" }}>Privacy & Security</h2>
             {message}{okMessage}
 
@@ -2210,7 +2386,7 @@ function App() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <b style={{ fontSize: 15 }}>Private Account</b>
-                  <div style={{ fontSize: 12, color: "#737373" }}>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
                     {me.is_private ? "Only approved followers can see your posts, reels, and stories." : "Anyone on Love Junction can see your content."}
                   </div>
                 </div>
@@ -2220,11 +2396,11 @@ function App() {
 
             <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Login & Security</h3>
-              <div style={{ fontSize: 13, color: "#737373", marginBottom: 10 }}>Email: <b>{user.email}</b></div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #efefef" }}>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>Email: <b>{user.email}</b></div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
                 <div>
                   <b style={{ fontSize: 14 }}>Two-Factor Authentication (2FA)</b>
-                  <div style={{ fontSize: 12, color: "#737373" }}>Extra security layer for your account</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>Extra security layer for your account</div>
                 </div>
                 <input type="checkbox" checked={twoFactorAuth} onChange={(e) => { setTwoFactorAuth(e.target.checked); setOkMsg(e.target.checked ? "2FA enabled." : "2FA disabled."); }} style={{ width: 20, height: 20 }} />
               </div>
@@ -2237,32 +2413,44 @@ function App() {
               </div>
             </div>
 
-            <div className="post" id="blocked-accounts-anchor" style={{ marginBottom: 12 }}>
-              <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Blocked Accounts ({blockedUsersList.length})</h3>
+            <div className="post" style={{ marginBottom: 12 }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>People</h3>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+                Manage who can interact with you, see your content, and appear in your feed.
+              </div>
+              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>Blocked Accounts ({blockedUsersList.length})</div>
               {blockedUsersList.length === 0 ? (
-                <p style={{ fontSize: 13, color: "#737373" }}>You haven't blocked anyone.</p>
+                <p style={{ fontSize: 13, color: "var(--muted)" }}>You haven't blocked anyone.</p>
               ) : (
                 blockedUsersList.map((b) => (
-                  <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #efefef" }}>
+                  <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
                     <Avatar url={b.avatar_url} size={40} />
                     <div style={{ flex: 1 }}><b style={{ fontSize: 14 }}>{b.username || b.name}</b></div>
                     <button className="ig-edit-btn" style={{ padding: "6px 12px", fontSize: 12 }} onClick={() => unblockUser(b.id)}><Unlock size={14} /> Unblock</button>
                   </div>
                 ))
               )}
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setOkMsg("Muted Accounts — coming soon")}>
+                  <VolumeX size={16} /> Muted Accounts
+                </button>
+                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setOkMsg("Close Friends — coming soon")}>
+                  <Heart size={16} /> Close Friends
+                </button>
+              </div>
             </div>
 
             <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Message & Comment Controls</h3>
               <div style={{ marginBottom: 10 }}>
-                <label style={{ fontSize: 12, color: "#737373" }}>Who can message you</label>
+                <label style={{ fontSize: 12, color: "var(--muted)" }}>Who can message you</label>
                 <select value={msgControl} onChange={(e) => setMsgControl(e.target.value)}>
                   <option value="Everyone">Everyone</option>
                   <option value="People you follow">People you follow</option>
                 </select>
               </div>
               <div>
-                <label style={{ fontSize: 12, color: "#737373" }}>Who can comment on your posts</label>
+                <label style={{ fontSize: 12, color: "var(--muted)" }}>Who can comment on your posts</label>
                 <select value={commentControl} onChange={(e) => setCommentControl(e.target.value)}>
                   <option value="Everyone">Everyone</option>
                   <option value="Followers only">Followers only</option>
@@ -2287,35 +2475,14 @@ function App() {
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span><ImageIcon size={15} /> Photos & Videos</span>
-                  <span style={{ fontSize: 12, color: "#737373" }}>Allowed ✓</span>
+                  <span style={{ fontSize: 12, color: "var(--muted)" }}>Allowed ✓</span>
                 </div>
               </div>
             </div>
 
             <div className="post" style={{ marginBottom: 12 }}>
-              <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>People</h3>
-              <p style={{ fontSize: 13, color: "#737373", marginBottom: 10 }}>
-                Manage who can interact with you, see your content, and appear in your feed.
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
-                  onClick={() => document.getElementById("blocked-accounts-anchor")?.scrollIntoView({ behavior: "smooth" })}>
-                  <Ban size={16} /> Blocked Accounts ({blockedUsersList.length})
-                </button>
-                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
-                  onClick={() => setOkMsg("Muted Accounts — coming soon")}>
-                  <VolumeX size={16} /> Muted Accounts
-                </button>
-                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }}
-                  onClick={() => setOkMsg("Close Friends — coming soon")}>
-                  <Heart size={16} /> Close Friends
-                </button>
-              </div>
-            </div>
-
-            <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>18+ Safety & Community Guidelines</h3>
-              <ul style={{ paddingLeft: 18, fontSize: 13, color: "#333", lineHeight: 1.6 }}>
+              <ul style={{ paddingLeft: 18, fontSize: 13, color: "var(--text-2)", lineHeight: 1.6 }}>
                 <li>Love Junction is an 18+ public social media platform. Underage accounts are prohibited.</li>
                 <li>Harassment, threats, explicit content, and fake profiles are strictly forbidden.</li>
                 <li>Never share your OTP, password, or banking details with anyone.</li>
@@ -2324,41 +2491,26 @@ function App() {
               </ul>
             </div>
 
-            <div className="post" style={{ marginBottom: 12, borderColor: "#ed4956" }}>
-              <h3 style={{ margin: "0 0 8px", fontSize: 16, color: "#ed4956" }}>Delete Account</h3>
-              <p style={{ fontSize: 13, color: "#737373", margin: "0 0 10px" }}>
+            <div className="post" style={{ marginBottom: 12, borderColor: "var(--red)" }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 16, color: "var(--red)" }}>Delete Account</h3>
+              <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 10px" }}>
                 Permanently delete your account, posts, reels, stories, messages, followers, and profile. This cannot be undone.
               </p>
-              <button className="start" style={{ background: "#ed4956", width: "100%" }} disabled={busy}
-                onClick={async () => {
-                  if (!window.confirm("Delete your account permanently? This cannot be undone.")) return;
-                  if (!window.confirm("Are you absolutely sure? All your data will be lost forever.")) return;
-                  setBusy(true); setMsg("");
-                  try {
-                    const { error } = await supabase.rpc("delete_my_account");
-                    if (error) { setBusy(false); return setMsg("Delete failed: " + error.message); }
-                    await supabase.auth.signOut();
-                    try {
-                      Object.keys(localStorage).forEach(k => { if (k.startsWith("sb-")) localStorage.removeItem(k); });
-                      Object.keys(sessionStorage).forEach(k => { if (k.startsWith("sb-")) sessionStorage.removeItem(k); });
-                    } catch {}
-                    setUser(null); setBusy(false);
-                    navigate("/auth", { replace: true });
-                  } catch (e) { setBusy(false); setMsg("Delete failed: " + e.message); }
-                }}>
+              <button className="start" style={{ background: "var(--red)", width: "100%" }} disabled={busy} onClick={handleDeleteAccount}>
                 {busy ? "Deleting..." : "Delete My Account Permanently"}
               </button>
             </div>
           </main>
         )}
 
+        {/* PRIVACY POLICY */}
         {page === "privacy" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <button onClick={() => navigate(user ? "/settings" : "/auth")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
             <h2 style={{ margin: "0 0 4px" }}>Privacy Policy</h2>
-            <p style={{ color: "#737373", fontSize: 13 }}>Last updated: December 2026</p>
+            <p style={{ color: "var(--muted)", fontSize: 13 }}>Last updated: December 2026</p>
 
-            <div style={{ fontSize: 14, lineHeight: 1.7, color: "#262626" }}>
+            <div style={{ fontSize: 14, lineHeight: 1.7, color: "var(--text-2)" }}>
               <p><b>Welcome to Love Junction.</b> Your privacy matters to us. This Privacy Policy explains what information we collect, how we use it, and the choices you have when using Love Junction (an 18+ public social media platform). By using Love Junction, you agree to this policy.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Information We Collect</h3>
@@ -2381,52 +2533,44 @@ function App() {
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Sharing of Information</h3>
-              <p>We never sell your personal data. Your information may be visible to other users as per your profile settings (Public or Private). When you set your account to Private, only approved followers can see your posts, reels, and stories. We may share anonymized data for security and analytics purposes only.</p>
+              <p>We never sell your personal data. Your information may be visible to other users as per your profile settings (Public or Private). When you set your account to Private, only approved followers can see your posts, reels, and stories.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Data Security & Storage</h3>
-              <p>Your data is stored securely on <b>Supabase</b> with Row Level Security (RLS) enabled on every table. Passwords are encrypted, and access is strictly limited to authorised operations. We regularly review our security practices to protect your account.</p>
+              <p>Your data is stored securely on <b>Supabase</b> with Row Level Security (RLS) enabled on every table. Passwords are encrypted, and access is strictly limited to authorised operations.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Your Rights & Choices</h3>
               <ul style={{ paddingLeft: 18 }}>
                 <li>Edit your profile, bio, and privacy settings at any time.</li>
                 <li>Delete your posts, reels, stories, or comments.</li>
                 <li>Block or report any account you find suspicious.</li>
-                <li>Log out or deactivate your account from Settings.</li>
+                <li>Permanently delete your account from Privacy & Security → Delete Account.</li>
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Children's Privacy (18+ Only)</h3>
               <p>Love Junction is strictly for users aged 18 and above. We do not knowingly collect information from anyone under 18. If we discover an underage account, it will be suspended immediately.</p>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Cookies & Tracking</h3>
-              <p>We may use local storage and browser session data to keep you logged in and to improve your experience. We do not use third-party tracking cookies for advertising.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>8. Changes to This Policy</h3>
-              <p>We may update this Privacy Policy from time to time. We will notify you about important changes. Continued use of Love Junction after changes means you accept the updated policy.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>9. Contact Us</h3>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Contact Us</h3>
               <p>If you have any questions about this Privacy Policy or your data, please contact the Love Junction team through the Report feature or the Support section in the app.</p>
 
-              <p style={{ marginTop: 18, color: "#737373" }}>Thank you for trusting Love Junction. Your privacy is our priority. 💙</p>
+              <p style={{ marginTop: 18, color: "var(--muted)" }}>Thank you for trusting Love Junction. Your privacy is our priority. 💙</p>
             </div>
           </main>
         )}
 
+        {/* TERMS OF USE */}
         {page === "terms" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
-            <button onClick={() => navigate("/profile")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
+            <button onClick={() => navigate(user ? "/settings" : "/auth")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
             <h2 style={{ margin: "0 0 4px" }}>Terms of Use</h2>
-            <p style={{ color: "#737373", fontSize: 13 }}>Last updated: December 2026</p>
+            <p style={{ color: "var(--muted)", fontSize: 13 }}>Last updated: December 2026</p>
 
-            <div style={{ fontSize: 14, lineHeight: 1.7, color: "#262626" }}>
-              <p><b>Welcome to Love Junction.</b> These Terms of Use govern your access to and use of our public social media platform. By creating an account or using Love Junction, you agree to these Terms. If you disagree, please do not use the platform.</p>
+            <div style={{ fontSize: 14, lineHeight: 1.7, color: "var(--text-2)" }}>
+              <p><b>Welcome to Love Junction.</b> These Terms of Use govern your access to and use of our public social media platform. By creating an account or using Love Junction, you agree to these Terms.</p>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Acceptance of Terms</h3>
-              <p>By signing up or using any feature of Love Junction (Home, Reels, Stories, Messages, Search, Profile), you agree to comply with these Terms and our Privacy Policy.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>2. Eligibility (18+ Only)</h3>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Eligibility (18+ Only)</h3>
               <p>Love Junction is strictly for users aged 18 and above. By registering, you confirm that you are at least 18 years old. Accounts found to belong to minors will be removed immediately without notice.</p>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Account Responsibilities</h3>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>2. Account Responsibilities</h3>
               <ul style={{ paddingLeft: 18 }}>
                 <li>Provide accurate information (name, email, date of birth).</li>
                 <li>Keep your password secure and never share it with anyone.</li>
@@ -2434,43 +2578,30 @@ function App() {
                 <li>Do not create fake profiles or impersonate others.</li>
               </ul>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Prohibited Content & Conduct</h3>
-              <p>The following are strictly forbidden on Love Junction:</p>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Prohibited Content & Conduct</h3>
               <ul style={{ paddingLeft: 18 }}>
                 <li>Harassment, bullying, threats, or hate speech.</li>
                 <li>Explicit, obscene, or violent content.</li>
                 <li>Spam, scams, fraudulent links, or phishing.</li>
                 <li>Content that violates the privacy or rights of others.</li>
                 <li>Impersonating other users or public figures.</li>
-                <li>Sharing someone's private information without consent.</li>
               </ul>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Content Ownership & License</h3>
-              <p>You own the content you post (photos, videos, captions, reels, stories). By posting, you grant Love Junction a non-exclusive, worldwide, royalty-free license to display your content on the platform and to enable features such as sharing and discovery. You may delete your content at any time.</p>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Content Ownership & License</h3>
+              <p>You own the content you post (photos, videos, captions, reels, stories). By posting, you grant Love Junction a non-exclusive, worldwide, royalty-free license to display your content on the platform. You may delete your content at any time.</p>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Reporting & Moderation</h3>
-              <p>Every user can report posts, reels, comments, and accounts. Our moderators and Admin team review reports regularly. We reserve the right to remove any content and suspend any account that violates these Terms.</p>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Termination / Ban Policy</h3>
+              <p>We may suspend or permanently ban accounts that repeatedly violate these Terms, engage in harmful behavior, or compromise the safety of other users.</p>
 
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Termination / Ban Policy</h3>
-              <p>We may suspend or permanently ban accounts that repeatedly violate these Terms, engage in harmful behavior, or compromise the safety of other users. Banned users cannot access the platform until the ban is lifted by an Admin.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>8. Disclaimers</h3>
-              <p>Love Junction is provided "as is" and "as available". We do not guarantee that the platform will always be available, error-free, or secure. We are not responsible for user-generated content.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>9. Limitation of Liability</h3>
-              <p>Love Junction, its team, and its partners are not liable for any indirect, incidental, or consequential damages arising from your use of the platform.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>10. Governing Law</h3>
-              <p>These Terms are governed by the laws of India. Any disputes will be resolved under the applicable jurisdiction.</p>
-
-              <h3 style={{ fontSize: 16, marginTop: 18 }}>11. Contact</h3>
+              <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Contact</h3>
               <p>If you have any questions about these Terms, please reach out to the Love Junction team through the Report feature or the Support section in the app.</p>
 
-              <p style={{ marginTop: 18, color: "#737373" }}>Thank you for being part of Love Junction. Let's keep the community safe and respectful. 💙</p>
+              <p style={{ marginTop: 18, color: "var(--muted)" }}>Thank you for being part of Love Junction. Let's keep the community safe and respectful. 💙</p>
             </div>
           </main>
         )}
 
+        {/* ADMIN PANEL */}
         {page === "admin" && isAdmin && (
           <main className="hero" style={{ maxWidth: 750, textAlign: "left" }}>
             <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}><Shield size={24} /> Admin Control Panel</h2>
@@ -2483,8 +2614,8 @@ function App() {
                 { label: "Reports", value: adminStats.reports },
                 { label: "Banned", value: adminStats.banned },
               ].map((s) => (
-                <div key={s.label} style={{ background: "#fafafa", border: "1px solid #efefef", borderRadius: 10, padding: "10px 16px", minWidth: 95 }}>
-                  <div style={{ fontSize: 12, color: "#737373" }}>{s.label}</div>
+                <div key={s.label} style={{ background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 10, padding: "10px 16px", minWidth: 95 }}>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{s.label}</div>
                   <div style={{ fontSize: 20, fontWeight: 700 }}>{s.value}</div>
                 </div>
               ))}
@@ -2501,11 +2632,11 @@ function App() {
             {adminTab === "users" && adminUsers.filter((u) => !adminSearch || (u.username || "").includes(adminSearch) || (u.name || "").includes(adminSearch)).map((u) => (
               <div key={u.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <div>
-                  <b>{u.display_name || u.name || "No name"}</b> {u.is_banned && <span style={{ color: "#ed4956", fontSize: 11 }}>BANNED</span>}
-                  <div style={{ fontSize: 12, color: "#737373" }}>@{u.username || "user"} • {u.city || "-"}</div>
+                  <b>{u.display_name || u.name || "No name"}</b> {u.is_banned && <span style={{ color: "var(--red)", fontSize: 11 }}>BANNED</span>}
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>@{u.username || "user"} • {u.city || "-"}</div>
                 </div>
                 {!u.is_banned ? (
-                  <button className="ig-edit-btn" style={{ background: "#ed4956", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => banUser(u)}>Ban</button>
+                  <button className="ig-edit-btn" style={{ background: "var(--red)", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => banUser(u)}>Ban</button>
                 ) : (
                   <button className="ig-edit-btn" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => unbanUser(u)}>Unban</button>
                 )}
@@ -2515,14 +2646,14 @@ function App() {
             {adminTab === "posts" && adminPosts.filter((p) => !adminSearch || (p.caption || "").toLowerCase().includes(adminSearch.toLowerCase())).map((p) => (
               <div key={p.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                 <div style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{p.caption || "(No caption)"}</b></div>
-                <button className="ig-edit-btn" style={{ background: "#ed4956", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeletePost(p.id)}>Delete</button>
+                <button className="ig-edit-btn" style={{ background: "var(--red)", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeletePost(p.id)}>Delete</button>
               </div>
             ))}
 
             {adminTab === "reels" && adminReels.map((r) => (
               <div key={r.id} className="post" style={{ marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <div style={{ fontSize: 13 }}>{r.caption || "Reel"}</div>
-                <button className="ig-edit-btn" style={{ background: "#ed4956", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeleteReel(r.id)}>Delete</button>
+                <button className="ig-edit-btn" style={{ background: "var(--red)", color: "#fff", padding: "5px 10px", fontSize: 12 }} onClick={() => adminDeleteReel(r.id)}>Delete</button>
               </div>
             ))}
 
@@ -2541,21 +2672,20 @@ function App() {
           </main>
         )}
       </div>
-
-      {followListOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setFollowListOpen(null)}>
-          <div style={{ background: "#fff", borderRadius: 16, maxWidth: 400, width: "100%", maxHeight: "80vh", overflowY: "auto", padding: 16 }} onClick={(e) => e.stopPropagation()}>
+	        {followListOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setFollowListOpen(null)}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, maxWidth: 400, width: "100%", maxHeight: "80vh", overflowY: "auto", padding: 16 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-              <button onClick={() => setFollowListOpen(null)} style={{ background: "transparent", border: "none" }}><ArrowLeft size={22} /></button>
+              <button onClick={() => setFollowListOpen(null)} style={{ background: "transparent", border: "none", color: "var(--text)" }}><ArrowLeft size={22} /></button>
               <h3 style={{ margin: 0 }}>{followListOpen === "followers" ? "Followers" : "Following"}</h3>
             </div>
-            {followListData.length === 0 && <p style={{ color: "#737373" }}>No one here yet.</p>}
+            {followListData.length === 0 && <p style={{ color: "var(--muted)" }}>No one here yet.</p>}
             {followListData.map((u) => (
-              <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #efefef", cursor: "pointer" }} onClick={() => { setFollowListOpen(null); openUserProfile(u); }}>
+              <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => { setFollowListOpen(null); openUserProfile(u); }}>
                 <Avatar url={u.avatar_url} size={44} />
                 <div style={{ textAlign: "left" }}>
                   <b>@{u.username || u.name || "user"}</b>
-                  <div style={{ fontSize: 12, color: "#737373" }}>{u.display_name || ""} {u.city ? "• " + u.city : ""}</div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{u.display_name || ""} {u.city ? "• " + u.city : ""}</div>
                 </div>
               </div>
             ))}
@@ -2565,8 +2695,8 @@ function App() {
 
       {createSheetOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2200, display: "flex", alignItems: "flex-end" }} onClick={() => setCreateSheetOpen(false)}>
-          <div style={{ background: "#fff", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 18px 24px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ width: 40, height: 4, background: "#ccc", borderRadius: 2, margin: "0 auto 12px" }} />
+          <div style={{ background: "var(--surface)", color: "var(--text)", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 18px 24px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ width: 40, height: 4, background: "var(--muted-2)", borderRadius: 2, margin: "0 auto 12px" }} />
             <h3 style={{ textAlign: "center", margin: "0 0 14px", fontSize: 16 }}>Create</h3>
             {[
               { label: "Reel", icon: Clapperboard, tab: "REELS", accept: "video/*" },
@@ -2578,8 +2708,8 @@ function App() {
             ].map((item) => {
               const IconComp = item.icon;
               return (
-                <label key={item.label} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 4px", borderBottom: "1px solid #efefef", cursor: "pointer", width: "100%" }}>
-                  <IconComp size={22} color="#111" />
+                <label key={item.label} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 4px", borderBottom: "1px solid var(--border)", cursor: "pointer", width: "100%" }}>
+                  <IconComp size={22} color="var(--text)" />
                   <span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{item.label}</span>
                   <input type="file" accept={item.accept} style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCreateMediaSelected(f, item.tab); }} />
                 </label>
@@ -2592,7 +2722,7 @@ function App() {
 
       {noteModalOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setNoteModalOpen(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: "0 0 10px", textAlign: "center" }}>Share a Note</h3>
             <input type="text" maxLength={60} placeholder="Today's vibe..." value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} style={{ marginBottom: 12 }} />
             <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={saveNote}>Share Note</button>
@@ -2617,7 +2747,7 @@ function App() {
               )
             )}
           </div>
-          <div style={{ background: "#fff", color: "#111", borderRadius: "16px 16px 0 0", padding: 16 }}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: "16px 16px 0 0", padding: 16 }}>
             <input type="text" placeholder="Write a caption... Use #hashtags" value={postCaption} onChange={(e) => setPostCaption(e.target.value)} style={{ marginBottom: 8 }} />
             <input type="text" placeholder="Add location (optional)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} />
           </div>
@@ -2707,7 +2837,7 @@ function App() {
                   <button key={ef} className={`editor-chip ${editorEffect === ef ? "active" : ""}`} onClick={() => setEditorEffect(ef)}>{ef}</button>
                 ))}
               </div>
-              <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8 }}>Done</button>
+              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8 }}>Done</button>
             </div>
           )}
 
@@ -2715,7 +2845,7 @@ function App() {
             <div className="editor-sheet" style={{ marginBottom: 8, textAlign: "center" }}>
               <div style={{ fontSize: 12, color: "#aaa", marginBottom: 8 }}>Voiceover Recorder</div>
               <button onClick={() => { setEditorRecording(!editorRecording); setEditorTextOverlay(editorRecording ? "" : "Voiceover Active"); }}
-                style={{ width: 54, height: 54, borderRadius: "50%", background: editorRecording ? "#ed4956" : "#fff", border: "4px solid #555", margin: "0 auto" }} />
+                style={{ width: 54, height: 54, borderRadius: "50%", background: editorRecording ? "var(--red)" : "#fff", border: "4px solid #555", margin: "0 auto" }} />
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
                 <button onClick={() => { setEditorRecording(false); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Cancel</button>
                 <b>{editorRecording ? "Recording..." : "Voiceover"}</b>
@@ -2727,7 +2857,7 @@ function App() {
           {editorTool === "captions" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
               <input type="text" placeholder="Type captions..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
-              <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
+              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
           )}
 
@@ -2760,14 +2890,14 @@ function App() {
                 <span style={{ fontSize: 11 }}>Music Vol:</span>
                 <input type="range" min="0" max="100" value={editorMusicVol} onChange={(e) => setEditorMusicVol(Number(e.target.value))} />
               </div>
-              <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
+              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
           )}
 
           {editorTool === "text" && (
             <div className="editor-sheet" style={{ marginBottom: 8 }}>
               <input type="text" placeholder="Enter text overlay..." value={editorTextOverlay} onChange={(e) => setEditorTextOverlay(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
-              <button onClick={() => setEditorTool(null)} style={{ background: "#0095f6", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
+              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
             </div>
           )}
 
@@ -2784,7 +2914,7 @@ function App() {
 
       {shareModalData && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2600, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setShareModalData(null)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: "0 0 12px" }}>{shareModalData.title}</h3>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 14 }}>
               <a href={`https://wa.me/?text=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>WhatsApp</a>
@@ -2801,27 +2931,27 @@ function App() {
 
       {permissionsModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2700, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setPermissionsModal(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 380, textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 380, textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <b style={{ fontSize: 17 }}>App permissions</b>
-              <button onClick={() => setPermissionsModal(false)} style={{ background: "transparent", border: "none" }}><X size={20} /></button>
+              <button onClick={() => setPermissionsModal(false)} style={{ background: "transparent", border: "none", color: "var(--text)" }}><X size={20} /></button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div><b>Camera</b><div style={{ fontSize: 12, color: "#737373" }}>Take photos & videos</div></div>
+                <div><b>Camera</b><div style={{ fontSize: 12, color: "var(--muted)" }}>Take photos & videos</div></div>
                 <button className="ig-edit-btn" style={{ fontSize: 12 }} onClick={requestCameraPermission}>{appPermissions.camera ? "Allowed ✓" : "Allow"}</button>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div><b>Photos and videos</b><div style={{ fontSize: 12, color: "#737373" }}>Upload from gallery</div></div>
-                <span style={{ color: "#0095f6", fontSize: 13, fontWeight: 600 }}>Allowed ✓</span>
+                <div><b>Photos and videos</b><div style={{ fontSize: 12, color: "var(--muted)" }}>Upload from gallery</div></div>
+                <span style={{ color: "var(--blue)", fontSize: 13, fontWeight: 600 }}>Allowed ✓</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div><b>Microphone</b><div style={{ fontSize: 12, color: "#737373" }}>Record voice messages & voiceover</div></div>
+                <div><b>Microphone</b><div style={{ fontSize: 12, color: "var(--muted)" }}>Record voice messages & voiceover</div></div>
                 <button className="ig-edit-btn" style={{ fontSize: 12 }} onClick={requestMicPermission}>{appPermissions.microphone ? "Allowed ✓" : "Allow"}</button>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div><b>Notifications</b><div style={{ fontSize: 12, color: "#737373" }}>Likes, comments, follows</div></div>
-                <span style={{ color: "#0095f6", fontSize: 13, fontWeight: 600 }}>Allowed ✓</span>
+                <div><b>Notifications</b><div style={{ fontSize: 12, color: "var(--muted)" }}>Likes, comments, follows</div></div>
+                <span style={{ color: "var(--blue)", fontSize: 13, fontWeight: 600 }}>Allowed ✓</span>
               </div>
             </div>
             <button className="start" style={{ width: "100%", marginTop: 16 }} onClick={() => setPermissionsModal(false)}>Done</button>
@@ -2838,7 +2968,7 @@ function App() {
                 <div style={{ position: "relative" }}>
                   <IconComp size={22} />
                   {key === "likes" && unreadNotifs > 0 && (
-                    <span style={{ position: "absolute", top: -3, right: -6, width: 8, height: 8, borderRadius: "50%", background: "#ed4956" }} />
+                    <span style={{ position: "absolute", top: -3, right: -6, width: 8, height: 8, borderRadius: "50%", background: "var(--red)" }} />
                   )}
                 </div>
                 <span>{label}</span>
@@ -2899,13 +3029,15 @@ function StoryViewer({
           <img src={viewingStory.items[viewingStory.index].media_url} alt="story" style={{ maxWidth: "100%", maxHeight: "68vh", borderRadius: 12 }} />
         )}
       </div>
-      <div style={{ width: "92%", maxWidth: 420, display: "flex", gap: 8, padding: "10px 0" }}>
+      <div style={{ width: "92%", maxWidth: 420, display: "flex", gap: 8, padding: "10px 0", alignItems: "center" }}>
+        <button onClick={onPrev} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "8px 10px" }}><ArrowLeft size={16} /></button>
         <input type="text" placeholder="Reply to story..." value={storyReplyText} onChange={(e) => setStoryReplyText(e.target.value)}
           style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: "#fff", fontSize: 14 }} />
-        <button onClick={() => onReply(viewingStory.items[viewingStory.index].id)} style={{ background: "#0095f6", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", fontWeight: 600 }}>Send</button>
+        <button onClick={() => onReply(viewingStory.items[viewingStory.index].id)} style={{ background: "var(--blue)", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", fontWeight: 600 }}>Send</button>
         <button onClick={() => onLike(viewingStory.items[viewingStory.index].id)} style={{ background: "transparent", border: "none" }}>
           <Heart size={26} fill={storyLikes.includes(user.id) ? "#ed4956" : "none"} color={storyLikes.includes(user.id) ? "#ed4956" : "#fff"} />
         </button>
+        <button onClick={onNext} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "8px 10px" }}><ChevronRight size={16} /></button>
       </div>
     </div>
   );
@@ -3011,9 +3143,9 @@ function ReelsFullScreen({
                 <MoreHorizontal size={24} />
               </button>
               {openMenu === "reel-" + r.id && (
-                <div style={{ position: "absolute", right: 40, bottom: 40, background: "#fff", borderRadius: 10, padding: 6, zIndex: 60, minWidth: 140 }}>
+                <div style={{ position: "absolute", right: 40, bottom: 40, background: "var(--surface)", color: "var(--text)", borderRadius: 10, padding: 6, zIndex: 60, minWidth: 140 }}>
                   {r.user_id === user.id ? (
-                    <button onClick={() => { onDelete(r.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "#ed4956" }}><Trash2 size={15} /> Delete</button>
+                    <button onClick={() => { onDelete(r.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={15} /> Delete</button>
                   ) : (
                     <>
                       <button onClick={() => { onReport(r.profile); setOpenMenu(null); }} style={menuBtnStyle}><Flag size={15} /> Report</button>
@@ -3046,7 +3178,7 @@ function ReelsFullScreen({
             <div style={{ position: "absolute", bottom: 10, left: 14, right: 14, display: "flex", alignItems: "center", background: "rgba(0,0,0,0.55)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 24, padding: "8px 14px", zIndex: 15 }}>
               <input type="text" placeholder="Add a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addReelComment(r.id); }}
                 style={{ flex: 1, background: "transparent", border: "none", color: "#fff", outline: "none", fontSize: 14 }} />
-              <button onClick={() => addReelComment(r.id)} style={{ background: "transparent", border: "none", color: "#0095f6", fontWeight: 700 }}>Post</button>
+              <button onClick={() => addReelComment(r.id)} style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 700 }}>Post</button>
             </div>
           </div>
         );
