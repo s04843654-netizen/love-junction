@@ -7,7 +7,7 @@ import {
   Pencil, Check, Eye, EyeOff, Repeat, ChevronDown, ChevronRight, Menu, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
   Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,
-  Bell, Sun, Moon, Monitor, Smile, Users, MessageSquare, PlusCircle,Pin
+  Bell, Sun, Moon, Monitor, Smile, Pin, Clock, Users, MessageSquare, PlusCircle
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -218,7 +218,7 @@ function App() {
   const [showDisappearMenu, setShowDisappearMenu] = useState(false);
   const [viewOnceMode, setViewOnceMode] = useState(false);
   const [shareSheetData, setShareSheetData] = useState(null);
-    const [shareModalData, setShareModalData] = useState(null);
+  const [shareModalData, setShareModalData] = useState(null);
   const [shareTargets, setShareTargets] = useState([]);
 
   /* Admin States */
@@ -1182,20 +1182,28 @@ function App() {
   };
 
   /* ================= Follow / Unfollow (Private uses Request) ================= */
-  const followUser = async (otherId) => {
-    // चेक करो target private है या नहीं
-    const { data: prof } = await supabase.from("profiles").select("is_private").eq("id", otherId).maybeSingle();
-    if (prof && prof.is_private) {
-      // Follow request भेजो
-      await supabase.from("follow_requests").insert({ requester_id: user.id, target_id: otherId, status: "pending" }).catch(() => {});
-      await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow_request", body: "sent you a follow request" }).catch(() => {});
-      setOkMsg("Follow request sent.");
-      return;
+   const followUser = async (otherId) => {
+    if (!user || !otherId) return;
+    try {
+      const { data: prof } = await supabase.from("profiles").select("is_private").eq("id", otherId).maybeSingle();
+      if (prof && prof.is_private) {
+        const { error } = await supabase.from("follow_requests").upsert(
+          { requester_id: user.id, target_id: otherId, status: "pending" },
+          { onConflict: "requester_id,target_id" }
+        );
+        if (error) return setMsg("Request failed: " + error.message);
+        await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow_request", body: "sent you a follow request" });
+        setOkMsg("Follow request sent.");
+        return;
+      }
+      const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
+      if (error && error.code !== "23505") return setMsg(error.message);
+      await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow", body: "started following you" });
+      setOkMsg("Followed!");
+      loadFollowing();
+    } catch (e) {
+      setMsg("Follow error: " + e.message);
     }
-    const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
-    if (error && error.code !== "23505") return setMsg(error.message);
-    await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow", body: "started following you" }).catch(() => {});
-    loadFollowing();
   };
 
   const unfollowUser = async (otherId) => {
@@ -1342,8 +1350,8 @@ function App() {
     // mark reads only if userSettings.show_read_receipts OR just mark locally
     if (userSettings.show_read_receipts) {
       const toMark = msgs.filter((m) => m.sender === otherId && !m.view_once).map((m) => m.id);
-      for (const id of toMark) await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id }).catch(() => {});
-    }
+      for (const id of toMark) { await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id }); 
+	  }
     const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", otherId);
     setReadMsgIds((reads || []).map((r) => r.message_id));
     loadUnreadCount();
@@ -3734,6 +3742,7 @@ function App() {
       {/* ================= INSTAGRAM-STYLE FULL EDITOR ================= */}
       {editorOpen && (
         <div className="editor-dark">
+		<audio ref={editorAudioRef} loop style={{ display: "none" }} />
           {/* Top bar */}
           <div className="editor-topbar">
             <button className="editor-circle-btn" onClick={() => { if (editorMode === "REELS" && editorPublishOpen) { setEditorPublishOpen(false); return; } setEditorOpen(false); setEditorFile(null); }}>
