@@ -7,7 +7,7 @@ import {
   Pencil, Check, Eye, EyeOff, Repeat, ChevronDown, ChevronRight, Menu, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
   Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,
-  Bell, Sun, Moon, Monitor, Smile, Users, MessageSquare, PlusCircle
+  Bell, Sun, Moon, Monitor, Smile, Users, MessageSquare, PlusCircle,Pin
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
@@ -218,6 +218,8 @@ function App() {
   const [showDisappearMenu, setShowDisappearMenu] = useState(false);
   const [viewOnceMode, setViewOnceMode] = useState(false);
   const [shareSheetData, setShareSheetData] = useState(null);
+    const [shareModalData, setShareModalData] = useState(null);
+  const [shareTargets, setShareTargets] = useState([]);
 
   /* Admin States */
   const [isAdmin, setIsAdmin] = useState(false);
@@ -1805,7 +1807,6 @@ function App() {
     const { data } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
     setShareTargets(data || []);
   };
-  const [shareTargets, setShareTargets] = useState([]);
 
   const sendReelToUser = async (reel, targetUser) => {
     // Create/find chat? Just send a message with shared preview
