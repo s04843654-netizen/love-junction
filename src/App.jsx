@@ -365,33 +365,36 @@ function App() {
   }, [okMsg, msg]);
 
   /* ================= Auth & Profile Sync ================= */
-  const ensureProfile = async (authUser) => {
+    const ensureProfile = async (authUser) => {
     if (!authUser) return false;
-    const { data } = await supabase.from("profiles").select("id, is_banned").eq("id", authUser.id).maybeSingle();
-    if (data && data.is_banned) {
-      await supabase.auth.signOut();
-      setMsg("Your account has been suspended.");
-      return false;
+    try {
+      const { data } = await supabase.from("profiles").select("id, is_banned").eq("id", authUser.id).maybeSingle();
+      if (data && data.is_banned) {
+        await supabase.auth.signOut();
+        setMsg("Your account has been suspended.");
+        return false;
+      }
+      if (!data) {
+        const meta = authUser.user_metadata || {};
+        const base = (meta.username || meta.name || authUser.email?.split("@")[0] || "user")
+          .toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
+        const uname = meta.username || (base + Math.floor(100 + Math.random() * 900)).slice(0, 20);
+        const ageVal = meta.dob ? calculateAge(meta.dob) : (meta.age || null);
+        await supabase.from("profiles").insert({
+          id: authUser.id,
+          name: meta.name || base,
+          display_name: meta.name || base,
+          username: uname,
+          dob: meta.dob || null,
+          age: ageVal,
+          avatar_url: meta.avatar_url || "",
+        });
+      }
+      await supabase.from("user_settings").upsert({ user_id: authUser.id }, { onConflict: "user_id" });
+      return true;
+    } catch (e) {
+      return true;
     }
-    if (!data) {
-      const meta = authUser.user_metadata || {};
-      const base = (meta.username || meta.name || authUser.email?.split("@")[0] || "user")
-        .toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
-      const uname = meta.username || (base + Math.floor(100 + Math.random() * 900)).slice(0, 20);
-      const ageVal = meta.dob ? calculateAge(meta.dob) : (meta.age || null);
-      await supabase.from("profiles").insert({
-        id: authUser.id,
-        name: meta.name || base,
-        display_name: meta.name || base,
-        username: uname,
-        dob: meta.dob || null,
-        age: ageVal,
-        avatar_url: meta.avatar_url || "",
-      }).catch(() => {});
-    }
-    // ensure user_settings row
-    await supabase.from("user_settings").upsert({ user_id: authUser.id }, { onConflict: "user_id" }).catch(() => {});
-    return true;
   };
 
   useEffect(() => {
