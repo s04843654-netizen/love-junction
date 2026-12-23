@@ -405,26 +405,32 @@ function App() {
       return false;
     };
 
-    supabase.auth.getSession().then(async ({ data }) => {
+       supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
       if (u) {
-        const ok = await ensureProfile(u);
-        if (!ok) return;
+        setTimeout(() => { ensureProfile(u); }, 0);
       }
       setUser(u);
       if (checkRecovery()) return;
       if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
       if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
     });
+      setUser(u);
+      if (checkRecovery()) return;
+      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
+      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
+    });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION") return;
       if (event === "PASSWORD_RECOVERY") {
         setAuthScreen("reset_password");
         return;
       }
       const u = session ? session.user : null;
-      if (u) await ensureProfile(u);
+      if (u) {
+        setTimeout(() => { ensureProfile(u); }, 0);
+      }
       setUser(u);
       if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
       if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
