@@ -410,20 +410,19 @@ function App() {
       return false;
     };
 
-       supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
+      setUser(u);
       if (u) {
         setTimeout(() => { ensureProfile(u); }, 0);
       }
-      setUser(u);
       if (checkRecovery()) return;
-      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
-      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
-    });
-      setUser(u);
-      if (checkRecovery()) return;
-      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
-      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
+      if (u && (location.pathname === "/" || location.pathname === "/auth")) {
+        navigate("/home", { replace: true });
+      }
+      if (!u && !publicPaths.includes(location.pathname)) {
+        navigate("/auth", { replace: true });
+      }
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
@@ -433,13 +432,18 @@ function App() {
         return;
       }
       const u = session ? session.user : null;
+      setUser(u);
       if (u) {
         setTimeout(() => { ensureProfile(u); }, 0);
       }
-      setUser(u);
-      if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
-      if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
+      if (u && (location.pathname === "/" || location.pathname === "/auth")) {
+        navigate("/home", { replace: true });
+      }
+      if (!u && !publicPaths.includes(location.pathname)) {
+        navigate("/auth", { replace: true });
+      }
     });
+
     return () => listener.subscription.unsubscribe();
     // eslint-disable-next-line
   }, []);
