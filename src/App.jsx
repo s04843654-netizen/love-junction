@@ -2,16 +2,17 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Home, Search, Clapperboard, Heart, User, Send, Shield, LogOut,
-  Grid3x3, Trash2, UserPlus, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play,
+  Grid3x3, Trash2, Bookmark, MessageCircle, Share2, ArrowLeft, MapPin, Play,
   Settings, Lock, FileText, Flag, Ban, X, Camera, Video, MoreHorizontal, Plus,
-  Pencil, Check, Eye, EyeOff, Repeat, ChevronDown, ChevronRight, Menu, Clock, Activity,
+  Pencil, Check, Eye, EyeOff, Repeat, ChevronDown, ChevronRight, Menu, Activity,
   Volume2, VolumeX, Unlock, Key, ShieldCheck, Copy, Mic, Filter, Sticker,
-  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download, Bell,
-  Sun, Moon, Monitor
+  Image as ImageIcon, CheckCheck, PlayCircle, Pause, Undo2, Redo2, Download,
+  Bell, Sun, Moon, Monitor, Smile, Users, MessageSquare, PlusCircle
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
 
+/* ================= Helpers ================= */
 function formatViews(num) {
   if (!num || num < 1) return "0";
   if (num >= 1000000) return (num / 1000000).toFixed(1) + "M";
@@ -27,6 +28,16 @@ function timeAgo(dateStr) {
   if (diff < 86400) return Math.floor(diff / 3600) + "h";
   if (diff < 604800) return Math.floor(diff / 86400) + "d";
   return new Date(dateStr).toLocaleDateString();
+}
+
+function calculateAge(dobStr) {
+  if (!dobStr) return 0;
+  const birth = new Date(dobStr);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return age;
 }
 
 function Avatar({ url, size = 80, ring = false, onClick }) {
@@ -59,18 +70,28 @@ const backBtnStyle = {
   display: "inline-flex", alignItems: "center", gap: 6, marginBottom: 8, color: "var(--text)", padding: 4
 };
 
+/* ================= Constants ================= */
 const MUSIC_TRACKS = [
-  { id: 1, title: "Parichay", artist: "Amanraj Gill, Gauhar Dhillon", duration: "2:45" },
-  { id: 2, title: "Das Mereya Dilbara", artist: "Janav Ali", duration: "2:23" },
-  { id: 3, title: "Kya Baat Hai", artist: "Bintu Pabra, Manisha Sharma", duration: "3:10" },
-  { id: 4, title: "Teri Nazron K Sadqay", artist: "Zuhaib Sheikh", duration: "2:53" },
-  { id: 5, title: "Tu Mil Jaaye", artist: "Sachin-Jigar, Arijit Singh", duration: "3:20" },
-  { id: 6, title: "Seet Lehar", artist: "Shiva Choudhary, Filmy, Riyaazi", duration: "2:58" },
-  { id: 7, title: "Original audio", artist: "jani_is_liv", duration: "0:43" },
+  { id: 1, title: "Kanwal (Acoustic)", artist: "Afusic, AliSoomroMusic", duration: "3:12", category: "Trending", reels: "12M reels" },
+  { id: 2, title: "Guzarish", artist: "Satinder Sartaaj", duration: "4:48", category: "For you", reels: "6.8M reels" },
+  { id: 3, title: "Ashke", artist: "Karan Aujla, Mxrci", duration: "3:37", category: "Trending", reels: "960K reels" },
+  { id: 4, title: "Luxury", artist: "Cheema Y, Gur Sidhu", duration: "3:14", category: "Trending", reels: "269K reels" },
+  { id: 5, title: "Original audio", artist: "jani_is_liv", duration: "0:43", category: "Original audio", reels: "3.4M reels" },
+  { id: 6, title: "Seet Lehar (Female Version)", artist: "Shiva Choudhary, Filmy, Riyaazi", duration: "2:58", category: "For you", reels: "607K reels" },
+  { id: 7, title: "Dilruba Dilnasheen", artist: "Rito Riba, Siddhant kaushal", duration: "2:53", category: "For you", reels: "6.3M reels" },
+  { id: 8, title: "Parichay", artist: "Amanraj Gill, Gauhar Dhillon", duration: "2:45", category: "For you", reels: "1.1M reels" },
+  { id: 9, title: "Das Mereya Dilbara", artist: "Janav Ali", duration: "2:23", category: "Saved", reels: "890K reels" },
+  { id: 10, title: "Kya Baat Hai", artist: "Bintu Pabra, Manisha Sharma", duration: "3:10", category: "Saved", reels: "420K reels" },
 ];
 
 const VIDEO_FILTERS = [
   { name: "Normal", css: "none" },
+  { name: "Graphite", css: "grayscale(1) contrast(1.1)" },
+  { name: "Hyper", css: "saturate(1.6) contrast(1.15)" },
+  { name: "Zoom Blur", css: "blur(1.2px) contrast(1.05)" },
+  { name: "Soft Light", css: "brightness(1.1) saturate(0.9)" },
+  { name: "Rio de Janeiro", css: "sepia(0.25) saturate(1.5) hue-rotate(-15deg)" },
+  { name: "Handheld", css: "contrast(1.05) brightness(1.05) sepia(0.08)" },
   { name: "Clarendon", css: "contrast(1.2) saturate(1.35)" },
   { name: "Gingham", css: "brightness(1.05) hue-rotate(-10deg)" },
   { name: "Moon", css: "grayscale(1) contrast(1.1) brightness(1.1)" },
@@ -84,6 +105,23 @@ const VIDEO_FILTERS = [
   { name: "Perpetua", css: "contrast(1.05) brightness(1.05) saturate(1.1) hue-rotate(-5deg)" },
   { name: "Mayfair", css: "contrast(1.1) saturate(1.15)" },
   { name: "Rise", css: "brightness(1.15) sepia(0.15) saturate(1.1)" },
+];
+
+const STICKER_PRESETS = [
+  "🔥", "❤️", "😂", "✨", "💯", "💙", "🥰", "👏", "🙌", "😍", "😎", "🤩",
+  "❤️‍🔥", "💫", "🎉", "💥", "⭐", "🌟", "👑", "💎", "🦋", "🌈", "🍀", "⚡"
+];
+
+const EFFECT_PRESETS = [
+  { name: "No effect", key: "none" },
+  { name: "Doodle Heart", key: "doodle_hearts" },
+  { name: "Starry Night", key: "starry" },
+  { name: "Aesthetic Brown", key: "brown" },
+  { name: "Teal & tangerine", key: "teal" },
+  { name: "2022 Reels Recap", key: "recap" },
+  { name: "Muybridge", key: "muybridge" },
+  { name: "Indie Trip", key: "indie" },
+  { name: "90esthetic", key: "90s" },
 ];
 
 const GoogleIcon = () => (
@@ -109,7 +147,7 @@ function App() {
   const [okMsg, setOkMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Theme State (Light / Dark / System)
+  /* ================= Theme ================= */
   const [theme, setTheme] = useState(() => localStorage.getItem("lj_theme") || "system");
   useEffect(() => {
     const applyTheme = () => {
@@ -123,20 +161,26 @@ function App() {
     return () => mq.removeEventListener("change", applyTheme);
   }, [theme]);
 
-  // DeepSeek style Auth states
-  const [authScreen, setAuthScreen] = useState("landing"); // landing | password | signup
+  /* ================= Auth States (No OTP) ================= */
+  const [authScreen, setAuthScreen] = useState("landing"); // landing | password | signup | reset_password | forgot
   const [agreedTerms, setAgreedTerms] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [usernameInput, setUsernameInput] = useState("");
+  const [dob, setDob] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [resetEmailSent, setResetEmailSent] = useState(false);
 
+  /* ================= App States ================= */
   const [matchList, setMatchList] = useState([]);
+  const [chatRequests, setChatRequests] = useState([]);
   const [me, setMe] = useState({
     name: "", username: "", display_name: "", city: "", bio: "",
-    gender: "", avatar_url: "", is_banned: false, is_private: false, note_text: ""
+    gender: "", avatar_url: "", is_banned: false, is_private: false, note_text: "",
+    dob: "", age: null
   });
   const [uploading, setUploading] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
@@ -149,6 +193,7 @@ function App() {
   const [hashtagPosts, setHashtagPosts] = useState([]);
   const [trendingTags, setTrendingTags] = useState([]);
 
+  /* Chat States */
   const [chatWith, setChatWith] = useState(null);
   const [chatMsgs, setChatMsgs] = useState([]);
   const [chatText, setChatText] = useState("");
@@ -161,7 +206,20 @@ function App() {
   const [chatMeta, setChatMeta] = useState({});
   const [onlineIds, setOnlineIds] = useState([]);
   const [readMsgIds, setReadMsgIds] = useState([]);
+  const [msgMenu, setMsgMenu] = useState(null);
+  const [msgDeleteConfirm, setMsgDeleteConfirm] = useState(null);
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [pinnedMsg, setPinnedMsg] = useState(null);
+  const [chatSettings, setChatSettings] = useState({ disappear_seconds: 0, locked: false, pin_hash: null, hide_notif_text: false });
+  const [userSettings, setUserSettings] = useState({ show_read_receipts: true, send_typing: true, hide_notif_text: false });
+  const [viewOnceRevealed, setViewOnceRevealed] = useState({});
+  const [chatLockPrompt, setChatLockPrompt] = useState(null);
+  const [pinEntry, setPinEntry] = useState("");
+  const [showDisappearMenu, setShowDisappearMenu] = useState(false);
+  const [viewOnceMode, setViewOnceMode] = useState(false);
+  const [shareSheetData, setShareSheetData] = useState(null);
 
+  /* Admin States */
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminReports, setAdminReports] = useState([]);
   const [adminUsers, setAdminUsers] = useState([]);
@@ -172,11 +230,14 @@ function App() {
   const [adminTab, setAdminTab] = useState("users");
   const [adminSearch, setAdminSearch] = useState("");
 
+  /* Feed / Posts States */
   const [feedPosts, setFeedPosts] = useState([]);
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
   const [feedHasMore, setFeedHasMore] = useState(true);
   const [following, setFollowing] = useState([]);
   const [followers, setFollowers] = useState([]);
+  const [followRequests, setFollowRequests] = useState([]);
+  const [closeFriends, setCloseFriends] = useState([]);
   const [myPosts, setMyPosts] = useState([]);
   const [myReels, setMyReels] = useState([]);
   const [savedReels, setSavedReels] = useState([]);
@@ -188,6 +249,8 @@ function App() {
   const [commentsMap, setCommentsMap] = useState({});
   const [commentText, setCommentText] = useState("");
   const [doubleTapHeart, setDoubleTapHeart] = useState(null);
+  const [commentSheetPost, setCommentSheetPost] = useState(null);
+  const [commentSheetReel, setCommentSheetReel] = useState(null);
 
   const [notifs, setNotifs] = useState([]);
   const [viewProfile, setViewProfile] = useState(null);
@@ -195,10 +258,12 @@ function App() {
   const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
   const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
   const [viewProfilePrivateLocked, setViewProfilePrivateLocked] = useState(false);
+  const [viewProfileRequested, setViewProfileRequested] = useState(false);
   const [viewPost, setViewPost] = useState(null);
   const [followListOpen, setFollowListOpen] = useState(null);
   const [followListData, setFollowListData] = useState([]);
 
+  /* Stories States */
   const [stories, setStories] = useState([]);
   const [viewingStory, setViewingStory] = useState(null);
   const [storyLikes, setStoryLikes] = useState([]);
@@ -206,6 +271,7 @@ function App() {
   const [storyReplyText, setStoryReplyText] = useState("");
   const [storyStats, setStoryStats] = useState({ views: [], likes: [], replies: [] });
 
+  /* Reels States */
   const [reels, setReels] = useState([]);
   const [reelLikes, setReelLikes] = useState({});
   const [reelLikedByMe, setReelLikedByMe] = useState([]);
@@ -213,6 +279,7 @@ function App() {
   const [reelCommentText, setReelCommentText] = useState("");
   const [savedReelIds, setSavedReelIds] = useState([]);
 
+  /* Create / Editor States */
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [newPostModal, setNewPostModal] = useState(null);
   const [postCaption, setPostCaption] = useState("");
@@ -224,8 +291,10 @@ function App() {
   const [notesList, setNotesList] = useState([]);
 
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState("STORY"); // STORY | REELS | POST
   const [editorFile, setEditorFile] = useState(null);
   const [editorUrl, setEditorUrl] = useState("");
+  const [editorMediaType, setEditorMediaType] = useState("video"); // video | image
   const [editorPlaying, setEditorPlaying] = useState(false);
   const [editorTime, setEditorTime] = useState(0);
   const [editorDuration, setEditorDuration] = useState(10);
@@ -234,12 +303,39 @@ function App() {
   const [editorEffect, setEditorEffect] = useState("No effect");
   const [editorCaption, setEditorCaption] = useState("");
   const [editorMusic, setEditorMusic] = useState("");
+  const [editorMusicUrl, setEditorMusicUrl] = useState("");
+  const [editorMusicCategory, setEditorMusicCategory] = useState("For you");
+  const [editorMusicSearch, setEditorMusicSearch] = useState("");
   const [editorOriginalVol, setEditorOriginalVol] = useState(100);
   const [editorMusicVol, setEditorMusicVol] = useState(80);
   const [editorTextOverlay, setEditorTextOverlay] = useState("");
+  const [editorTextStyle, setEditorTextStyle] = useState({ color: "#ffffff", font: "bold", align: "center", size: 20, outline: true, bg: false });
   const [editorRecording, setEditorRecording] = useState(false);
-  const [musicSearch, setMusicSearch] = useState("");
+  const [editorAudioBlob, setEditorAudioBlob] = useState(null);
+  const [editorOverlays, setEditorOverlays] = useState([]); // text/sticker/mention layers
+  const [editorActiveOverlay, setEditorActiveOverlay] = useState(null);
+  const [editorHistory, setEditorHistory] = useState([]);
+  const [editorHistoryIndex, setEditorHistoryIndex] = useState(-1);
+  const [editorDrawMode, setEditorDrawMode] = useState(false);
+  const [editorDrawColor, setEditorDrawColor] = useState("#ff3b5c");
+  const [editorDrawSize, setEditorDrawSize] = useState(4);
+  const [editorSaveSheet, setEditorSaveSheet] = useState(false);
+  const [editorMentionOpen, setEditorMentionOpen] = useState(false);
+  const [editorMentionQuery, setEditorMentionQuery] = useState("");
+  const [editorMentionList, setEditorMentionList] = useState([]);
+  const [editorPublishOpen, setEditorPublishOpen] = useState(false);
+  const [editorPublishData, setEditorPublishData] = useState({
+    caption: "", hashtags: "", poll: "", prompt: "", taggedPeople: [], location: "",
+    audioName: "Original audio", aiLabel: false, audience: "everyone", coverTime: 0
+  });
+  const [editorShareOn, setEditorShareOn] = useState([]);
   const editorVideoRef = useRef(null);
+  const editorAudioRef = useRef(null);
+  const editorCanvasRef = useRef(null);
+  const editorMediaRecorderRef = useRef(null);
+  const editorChunksRef = useRef([]);
+  const editorDrawPathsRef = useRef([]);
+  const editorStageRef = useRef(null);
 
   const [permissionsModal, setPermissionsModal] = useState(false);
   const [appPermissions, setAppPermissions] = useState({
@@ -249,7 +345,6 @@ function App() {
   const [twoFactorAuth, setTwoFactorAuth] = useState(false);
   const [msgControl, setMsgControl] = useState("Everyone");
   const [commentControl, setCommentControl] = useState("Everyone");
-  const [shareModalData, setShareModalData] = useState(null);
 
   const [openMenu, setOpenMenu] = useState(null);
   const [fullImage, setFullImage] = useState(null);
@@ -260,12 +355,16 @@ function App() {
     : location.pathname.startsWith("/post/") ? "postview"
     : (rawPath || "auth");
 
+  const message = msg ? (<p style={{ color: "var(--red)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{msg}</p>) : null;
+  const okMessage = okMsg ? (<p style={{ color: "var(--blue)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{okMsg}</p>) : null;
+
   useEffect(() => {
     if (!okMsg && !msg) return;
     const t = setTimeout(() => { setOkMsg(""); setMsg(""); }, 4500);
     return () => clearTimeout(t);
   }, [okMsg, msg]);
 
+  /* ================= Auth & Profile Sync ================= */
   const ensureProfile = async (authUser) => {
     if (!authUser) return false;
     const { data } = await supabase.from("profiles").select("id, is_banned").eq("id", authUser.id).maybeSingle();
@@ -275,21 +374,37 @@ function App() {
       return false;
     }
     if (!data) {
-      const base = (authUser.user_metadata?.name || authUser.email?.split("@")[0] || "user")
+      const meta = authUser.user_metadata || {};
+      const base = (meta.username || meta.name || authUser.email?.split("@")[0] || "user")
         .toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
+      const uname = meta.username || (base + Math.floor(100 + Math.random() * 900)).slice(0, 20);
+      const ageVal = meta.dob ? calculateAge(meta.dob) : (meta.age || null);
       await supabase.from("profiles").insert({
         id: authUser.id,
-        name: authUser.user_metadata?.name || base,
-        display_name: authUser.user_metadata?.name || base,
-        username: (base + Math.floor(100 + Math.random() * 900)).slice(0, 20),
-        avatar_url: authUser.user_metadata?.avatar_url || "",
+        name: meta.name || base,
+        display_name: meta.name || base,
+        username: uname,
+        dob: meta.dob || null,
+        age: ageVal,
+        avatar_url: meta.avatar_url || "",
       }).catch(() => {});
     }
+    // ensure user_settings row
+    await supabase.from("user_settings").upsert({ user_id: authUser.id }, { onConflict: "user_id" }).catch(() => {});
     return true;
   };
 
   useEffect(() => {
-    const publicPaths = ["/auth", "/privacy", "/terms"];
+    const publicPaths = ["/auth", "/privacy", "/terms", "/reset-password"];
+    const checkRecovery = () => {
+      const hash = window.location.hash || "";
+      if (hash.includes("type=recovery") || location.pathname === "/reset-password") {
+        setAuthScreen("reset_password");
+        return true;
+      }
+      return false;
+    };
+
     supabase.auth.getSession().then(async ({ data }) => {
       const u = data.session ? data.session.user : null;
       if (u) {
@@ -297,11 +412,17 @@ function App() {
         if (!ok) return;
       }
       setUser(u);
+      if (checkRecovery()) return;
       if (u && (location.pathname === "/" || location.pathname === "/auth")) navigate("/home", { replace: true });
       if (!u && !publicPaths.includes(location.pathname)) navigate("/auth", { replace: true });
     });
+
     const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === "INITIAL_SESSION") return;
+      if (event === "PASSWORD_RECOVERY") {
+        setAuthScreen("reset_password");
+        return;
+      }
       const u = session ? session.user : null;
       if (u) await ensureProfile(u);
       setUser(u);
@@ -319,16 +440,28 @@ function App() {
     });
     loadUnreadCount();
     loadUnreadNotifs();
+    loadUserSettings();
+    // eslint-disable-next-line
   }, [user]);
+
+  const loadUserSettings = async () => {
+    if (!user) return;
+    const { data } = await supabase.from("user_settings").select("*").eq("user_id", user.id).maybeSingle();
+    if (data) setUserSettings({
+      show_read_receipts: data.show_read_receipts !== false,
+      send_typing: data.send_typing !== false,
+      hide_notif_text: !!data.hide_notif_text
+    });
+  };
 
   useEffect(() => {
     if (!user) return;
     if (page === "discover") { loadTrending(); loadSuggested(); }
     if (page === "matches") { loadMatches(); loadNotes(); }
-    if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadSavedReels(); loadSavedPosts(); loadFollowing(); }
+    if (page === "profile") { loadProfile(); loadMyPosts(); loadMyReels(); loadSavedReels(); loadSavedPosts(); loadFollowing(); loadCloseFriends(); }
     if (page === "admin") loadAdmin();
     if (page === "home") { loadFeed(true); loadStories(); }
-    if (page === "likes") { loadNotifs(); loadSuggested(); }
+    if (page === "likes") { loadNotifs(); loadSuggested(); loadFollowRequests(); }
     if (page === "reels") loadReels();
     if (page === "userprofile" && urlUserId) loadOtherProfile(urlUserId);
     if (page === "postview" && urlPostId) loadPostView(urlPostId);
@@ -364,86 +497,68 @@ function App() {
   useEffect(() => {
     if (page !== "chat" || !chatWith || !user) return;
     loadChat(chatWith.id);
+    loadChatSettings(chatWith.id);
     const timer = setInterval(async () => {
       loadChat(chatWith.id);
       const { data } = await supabase.from("typing_status")
         .select("is_typing, updated_at")
-        .eq("user_id", chatWith.id).eq("chat_with", user.id).single();
+        .eq("user_id", chatWith.id).eq("chat_with", user.id).maybeSingle();
       if (data) {
         const fresh = new Date(data.updated_at).getTime() > Date.now() - 5000;
-        setTyping(data.is_typing && fresh);
+        setTyping(userSettings.send_typing && data.is_typing && fresh);
       } else setTyping(false);
     }, 2500);
     return () => clearInterval(timer);
     // eslint-disable-next-line
-  }, [page, chatWith, user]);
+  }, [page, chatWith, user, userSettings.send_typing]);
 
   useEffect(() => {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
   }, [chatMsgs]);
 
-  const go = (p) => {
-    setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null);
-    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false);
-    navigate("/" + p);
-  };
-
-  const isAdult = (dateStr) => {
-    const birth = new Date(dateStr);
-    const today = new Date();
-    let age = today.getFullYear() - birth.getFullYear();
-    const m = today.getMonth() - birth.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-    return age >= 18;
-  };
-
+  /* ================= Auth Handlers (No OTP) ================= */
   const handleGoogleLogin = async () => {
     if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
     setBusy(true); setMsg("");
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin + "/home" },
+      options: { redirectTo: window.location.origin + "/home", skipBrowserRedirect: true },
     });
     setBusy(false);
-    if (error) setMsg("Google login failed: " + error.message);
+    if (error) return setMsg("Google login failed: " + error.message);
+    if (!data?.url) return setMsg("Google login URL not received.");
+    window.location.href = data.url;
   };
 
-  const sendSignupOtp = async () => {
+  const handleSignup = async () => {
     if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
+    if (!fullName.trim()) return setMsg("Please enter your full name.");
+    const uname = usernameInput.trim().toLowerCase().replace(/\s+/g, "");
+    if (!uname || !/^[a-z0-9._]{3,20}$/.test(uname)) return setMsg("Username 3-20 chars (letters, numbers, . or _ only).");
+    if (!dob) return setMsg("Please enter your Date of Birth.");
+    if (calculateAge(dob) < 18) return setMsg("You must be 18 or older to join Love Junction.");
     if (!email.trim() || !email.includes("@")) return setMsg("Please enter a valid Email address.");
     if (password.length < 6) return setMsg("Password must be at least 6 characters.");
     if (password !== confirmPassword) return setMsg("Passwords do not match.");
-    setBusy(true); setMsg(""); setOkMsg("");
-    const base = email.trim().split("@")[0].toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
+
+    setBusy(true); setMsg("");
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(), password,
-      options: { data: { name: base, username: base } },
+      email: email.trim(),
+      password,
+      options: {
+        data: { name: fullName.trim(), username: uname, dob, age: calculateAge(dob) },
+      },
     });
     setBusy(false);
     if (error) return setMsg(error.message);
-    if (data.session) {
-      await supabase.auth.signOut();
-      return setMsg("Email verification is OFF in Supabase. Please enable 'Confirm email' in Authentication → Email.");
+    if (!data.session) {
+      // Confirm email ON is ON -> auto login not possible
+      const { error: loginErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (loginErr) return setMsg("Account created. Please turn OFF 'Confirm email' in Supabase to login directly.");
     }
-    setOtpSent(true);
-    setOkMsg(`6-digit code sent to ${email.trim()}. Check Inbox & Spam.`);
-  };
-
-  const verifyOtpAndFinish = async () => {
-    if (!agreedTerms) return setMsg("Please agree to Terms of Use and Privacy Policy first.");
-    if (!email.trim() || !email.includes("@")) return setMsg("Please enter your Email.");
-    if (otpCode.trim().length !== 6) return setMsg("Please enter the 6-digit code.");
-    setBusy(true); setMsg("");
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(), token: otpCode.trim(), type: "signup",
-    });
-    setBusy(false);
-    if (error) return setMsg("Invalid or expired OTP. (" + error.message + ")");
     const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session) return setMsg("Verified, but no session. Please log in.");
-    await ensureProfile(sess.session.user);
-    setOtpSent(false); setOtpCode(""); setPassword(""); setConfirmPassword("");
-    setOkMsg("Account created successfully!");
+    if (sess.session?.user) await ensureProfile(sess.session.user);
+    setOkMsg("Account created! Welcome to Love Junction 💙");
     navigate("/home", { replace: true });
   };
 
@@ -458,6 +573,31 @@ function App() {
     if (!ok) return;
     setPassword(""); setMsg(""); setOkMsg("");
     navigate("/home", { replace: true });
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) return setMsg("Enter your email first.");
+    setBusy(true); setMsg("");
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + "/reset-password",
+    });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    setResetEmailSent(true);
+    setOkMsg("Password reset link sent to your email. Check Inbox & Spam.");
+  };
+
+  const handleUpdatePassword = async () => {
+    if (newPassword.length < 6) return setMsg("New password must be at least 6 characters.");
+    setBusy(true); setMsg("");
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    setOkMsg("Password updated successfully!");
+    setNewPassword("");
+    const { data: sess } = await supabase.auth.getSession();
+    if (sess.session?.user) navigate("/home", { replace: true });
+    else setAuthScreen("landing");
   };
 
   const handleLogout = async () => {
@@ -479,16 +619,167 @@ function App() {
       const { error } = await supabase.rpc("delete_my_account");
       if (error) { setBusy(false); return setMsg("Delete failed: " + error.message); }
       await handleLogout();
-    } catch (e) {
-      setBusy(false); setMsg("Delete failed: " + e.message);
-    }
+    } catch (e) { setBusy(false); setMsg("Delete failed: " + e.message); }
   };
 
+  const go = (p) => {
+    setMsg(""); setOkMsg(""); setOpenMenu(null); setViewProfile(null); setViewPost(null);
+    setFullImage(null); setFollowListOpen(null); setCreateSheetOpen(false);
+    navigate("/" + p);
+  };
+
+  /* ================= AUTH SCREEN RENDER (DeepSeek Style, No OTP, With DOB & Logo) ================= */
+  if (!user || authScreen === "reset_password" || authScreen === "forgot") {
+    const TermsRow = () => (
+      <div className="auth-terms-row" onClick={() => setAgreedTerms(!agreedTerms)}>
+        <span className={`auth-terms-check ${agreedTerms ? "checked" : ""}`}>
+          {agreedTerms && <Check size={13} strokeWidth={3} />}
+        </span>
+        <span>
+          I confirm that I have read and agree to{" "}
+          <b onClick={(e) => { e.stopPropagation(); navigate("/terms"); }}>Terms of Use</b> and{" "}
+          <b onClick={(e) => { e.stopPropagation(); navigate("/privacy"); }}>Privacy Policy</b>
+        </span>
+      </div>
+    );
+
+    if (authScreen === "reset_password") {
+      return (
+        <div className="auth-page">
+          <div className="auth-topbar">
+            <button className="auth-back-btn" onClick={() => { setAuthScreen("landing"); navigate("/auth"); }}><ArrowLeft size={20} /></button>
+          </div>
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Set New Password</h2>
+            {message}{okMessage}
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <button className="auth-blue-btn" disabled={busy} onClick={handleUpdatePassword}>
+              {busy ? "Updating..." : "Update Password"}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (authScreen === "forgot") {
+      return (
+        <div className="auth-page">
+          <div className="auth-topbar">
+            <button className="auth-back-btn" onClick={() => { setAuthScreen("password"); setMsg(""); setOkMsg(""); }}><ArrowLeft size={20} /></button>
+          </div>
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Forgot Password</h2>
+            {message}{okMessage}
+            <input className="auth-input-box" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button className="auth-blue-btn" disabled={busy} onClick={handleForgotPassword}>
+              {busy ? "Sending..." : "Send Reset Link"}
+            </button>
+            {resetEmailSent && <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 10 }}>Link sent to <b>{email}</b>. Open it in the same browser to set a new password.</p>}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="auth-page">
+        <div className="auth-topbar">
+          {authScreen !== "landing" && (
+            <button className="auth-back-btn" onClick={() => { setAuthScreen("landing"); setMsg(""); setOkMsg(""); }}>
+              <ArrowLeft size={20} />
+            </button>
+          )}
+        </div>
+
+        {authScreen === "landing" && (
+          <>
+            <div className="auth-center-hero">
+              <div className="auth-logo-box">
+                <img
+                  src="/icons/icon-192.png"
+                  alt="Love Junction"
+                  className="auth-logo-img"
+                  onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.parentElement.innerHTML = "<span style='font-size:38px;font-weight:800;color:#e11d48'>LJ</span>"; }}
+                />
+              </div>
+              <h1 className="auth-brand-title">love junction</h1>
+            </div>
+            <div className="auth-bottom-area">
+              {message}{okMessage}
+              <button className="auth-pill-btn" disabled={busy} onClick={handleGoogleLogin}>
+                <GoogleIcon /> Continue with Google
+              </button>
+              <button className="auth-pill-btn" onClick={() => { setAuthScreen("password"); setMsg(""); setOkMsg(""); }}>
+                <Lock size={18} /> Continue with Password
+              </button>
+              <button className="auth-pill-btn" onClick={() => { setAuthScreen("signup"); setMsg(""); setOkMsg(""); }}>
+                Sign up
+              </button>
+              <TermsRow />
+            </div>
+          </>
+        )}
+
+        {authScreen === "password" && (
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Log in with password</h2>
+            {message}{okMessage}
+            <input className="auth-input-box" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <span className="auth-forgot-link" onClick={() => { setAuthScreen("forgot"); setMsg(""); setOkMsg(""); setResetEmailSent(false); }}>
+              Forgot password?
+            </span>
+            <button className="auth-blue-btn" disabled={busy} onClick={handleLogin}>
+              {busy ? "Logging in..." : "Log in"}
+            </button>
+            <div style={{ marginTop: 18 }}><TermsRow /></div>
+          </div>
+        )}
+
+        {authScreen === "signup" && (
+          <div className="auth-form-wrap">
+            <h2 className="auth-form-title">Sign up</h2>
+            {message}{okMessage}
+            <input className="auth-input-box" type="text" placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            <input className="auth-input-box" type="text" placeholder="Username" value={usernameInput} onChange={(e) => setUsernameInput(e.target.value)} />
+            <input className="auth-input-box" type="date" value={dob} onChange={(e) => setDob(e.target.value)} title="Date of Birth (18+ only)" />
+            <input className="auth-input-box" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <div className="auth-pass-wrap">
+              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            <button className="auth-blue-btn" disabled={busy} onClick={handleSignup}>
+              {busy ? "Creating account..." : "Sign up"}
+            </button>
+            <div style={{ marginTop: 18 }}><TermsRow /></div>
+          </div>
+        )}
+      </div>
+    );
+  }
+    /* ================= DATA LOADERS ================= */
   const loadProfile = async () => {
     const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
     if (data) setMe({
       name: data.name || "", username: data.username || "", display_name: data.display_name || "",
-      age: data.age || "", city: data.city || "", bio: data.bio || "",
+      age: data.age || null, dob: data.dob || "", city: data.city || "", bio: data.bio || "",
       gender: data.gender || "", avatar_url: data.avatar_url || "",
       is_banned: data.is_banned || false, is_private: data.is_private || false,
       note_text: data.note_text || ""
@@ -550,9 +841,7 @@ function App() {
       }
       setAppPermissions((p) => ({ ...p, camera: true }));
       setOkMsg("Camera permission granted.");
-    } catch {
-      setAppPermissions((p) => ({ ...p, camera: true }));
-    }
+    } catch { setAppPermissions((p) => ({ ...p, camera: true })); }
   };
 
   const requestMicPermission = async () => {
@@ -563,9 +852,7 @@ function App() {
       }
       setAppPermissions((p) => ({ ...p, microphone: true }));
       setOkMsg("Microphone permission granted.");
-    } catch {
-      setAppPermissions((p) => ({ ...p, microphone: true }));
-    }
+    } catch { setAppPermissions((p) => ({ ...p, microphone: true })); }
   };
 
   const shareProfileLink = async (uid) => {
@@ -689,11 +976,10 @@ function App() {
     if (reset) { setBusy(true); setFeedHasMore(true); }
     else setFeedLoadingMore(true);
     setMsg("");
-    let query = supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at, views, post_type")
-      .order("created_at", { ascending: false });
-    const from = reset ? 0 : feedPosts.length;
-    const { data, error } = await query.range(from, from + 19);
+    const { data, error } = await supabase.from("posts")
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type, audience")
+      .order("created_at", { ascending: false })
+      .range(reset ? 0 : feedPosts.length, (reset ? 0 : feedPosts.length) + 19);
     if (error) { setBusy(false); setFeedLoadingMore(false); return setMsg(error.message); }
     if (reset) setFeedPosts(data || []);
     else setFeedPosts((old) => [...old, ...(data || [])]);
@@ -720,531 +1006,43 @@ function App() {
     setBusy(false); setFeedLoadingMore(false);
   };
 
-  const loadNotes = async () => {
-    if (!user) return;
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
-    const ids = [user.id, ...(f1 || []).map((r) => r.following)];
-    const { data } = await supabase.from("profiles")
-      .select("id, username, name, display_name, avatar_url, note_text, note_expires_at")
-      .in("id", ids);
-    const now = Date.now();
-    const valid = (data || []).filter((p) => p.note_text && (!p.note_expires_at || new Date(p.note_expires_at).getTime() > now));
-    setNotesList(valid);
-  };
-
-  const saveNote = async () => {
-    const text = noteDraft.trim();
-    if (!text) return;
-    const exp = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    const { error } = await supabase.from("profiles").update({ note_text: text, note_expires_at: exp }).eq("id", user.id);
-    if (error) return setMsg("Run SQL to enable Notes.");
-    setMe((m) => ({ ...m, note_text: text }));
-    setNoteModalOpen(false);
-    setOkMsg("Note shared!");
-    loadNotes();
-  };
-
-  const handleCreateMediaSelected = (file, targetTab) => {
-    if (!file) return;
-    if (file.type.startsWith("video/")) {
-      const url = URL.createObjectURL(file);
-      setEditorFile(file); setEditorUrl(url); setEditorTime(0); setEditorPlaying(true);
-      setEditorFilter("Normal"); setEditorEffect("No effect"); setEditorCaption("");
-      setEditorMusic(""); setEditorTextOverlay(""); setEditorTool(null);
-      setEditorOpen(true); setCreateSheetOpen(false); setNewPostModal(null);
-    } else {
-      const url = URL.createObjectURL(file);
-      setNewPostModal((prev) => ({ ...(prev || { tab: targetTab || "POST", step: 1 }), file, previewUrl: url, step: 2 }));
-      setCreateSheetOpen(false);
-    }
-  };
-
-  const publishNewPostModal = async () => {
-    if (!newPostModal?.file) return;
-    setUploadingPost(true); setMsg(""); setOkMsg("");
-    const file = newPostModal.file;
-    const tab = newPostModal.tab || "POST";
-    const ext = file.name.split(".").pop() || (file.type.startsWith("video/") ? "mp4" : "jpg");
-
-    if (tab === "STORY") {
-      const path = user.id + "/story-" + Date.now() + "." + ext;
-      const { error: upErr } = await supabase.storage.from("stories").upload(path, file);
-      if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
-      const { data: pub } = supabase.storage.from("stories").getPublicUrl(path);
-      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      await supabase.from("stories").insert({
-        user_id: user.id, media_url: pub.publicUrl,
-        media_type: file.type.startsWith("video/") ? "video" : "image",
-        caption: postCaption.trim(), expires_at: expires
-      });
-      setUploadingPost(false); setNewPostModal(null); setPostCaption(""); setPostLocation("");
-      setOkMsg("Story uploaded!"); loadStories();
-      return;
-    }
-
-    if (tab === "REELS") {
-      const path = user.id + "/reel-" + Date.now() + "." + ext;
-      const { error: upErr } = await supabase.storage.from("reels").upload(path, file);
-      if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
-      const { data: pub } = supabase.storage.from("reels").getPublicUrl(path);
-      await supabase.from("reels").insert({ user_id: user.id, video_url: pub.publicUrl, caption: postCaption.trim(), views: 0 });
-      setUploadingPost(false); setNewPostModal(null); setPostCaption(""); setPostLocation("");
-      setOkMsg("Reel posted!"); loadReels();
-      return;
-    }
-
-    const path = user.id + "/post-" + Date.now() + "." + ext;
-    const { error: upErr } = await supabase.storage.from("posts").upload(path, file);
-    if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
-    const { data: pub } = supabase.storage.from("posts").getPublicUrl(path);
-    const { data: inserted, error } = await supabase.from("posts").insert({
-      user_id: user.id, caption: postCaption.trim(), image_url: pub.publicUrl,
-      location: postLocation.trim(), post_type: file.type.startsWith("video/") ? "video" : "photo", views: 0
-    }).select("id").single();
-    setUploadingPost(false);
-    if (error) return setMsg(error.message);
-    if (inserted?.id) await savePostHashtags(inserted.id, postCaption);
-    setNewPostModal(null); setPostCaption(""); setPostLocation("");
-    setOkMsg("Post shared!"); loadFeed(true);
-  };
-
-  const publishFromEditor = async () => {
-    if (!editorFile) return;
-    setUploadingPost(true); setMsg("");
-    const ext = editorFile.name.split(".").pop() || "mp4";
-    const path = user.id + "/reel-" + Date.now() + "." + ext;
-    const { error: upErr } = await supabase.storage.from("reels").upload(path, editorFile);
-    if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
-    const { data: pub } = supabase.storage.from("reels").getPublicUrl(path);
-    const captionText = [editorCaption || editorTextOverlay, editorMusic ? `Audio: ${editorMusic}` : ""].filter(Boolean).join(" | ");
-    await supabase.from("reels").insert({ user_id: user.id, video_url: pub.publicUrl, caption: captionText || "New Reel", views: 0 });
-    setUploadingPost(false); setEditorOpen(false); setEditorFile(null);
-    setOkMsg("Reel published!"); loadReels(); go("reels");
-  };
-
-  const deletePost = async (postId) => {
-    if (!window.confirm("Delete this post permanently?")) return;
-    const { error } = await supabase.from("posts").delete().eq("id", postId).eq("user_id", user.id);
-    if (error) return setMsg(error.message);
-    setOkMsg("Post deleted."); loadFeed(true);
-    if (page === "profile") loadMyPosts();
-  };
-
-  const deleteReel = async (reelId) => {
-    if (!window.confirm("Delete this reel permanently?")) return;
-    const { error } = await supabase.from("reels").delete().eq("id", reelId).eq("user_id", user.id);
-    if (error) return setMsg(error.message);
-    setOkMsg("Reel deleted."); loadReels();
-    if (page === "profile") loadMyReels();
-  };
-
-  const toggleLike = async (postId) => {
-    const already = likedByMe.includes(postId);
-    if (already) await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
-    else {
-      await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
-      const post = feedPosts.find((p) => p.id === postId);
-      if (post && post.user_id !== user.id) {
-        await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "like", post_id: postId, body: "liked your post" });
-      }
-    }
-    loadFeed(true);
-  };
-
-  const handleDoubleTap = (postId) => {
-    const now = Date.now();
-    const last = lastTapRef.current[postId] || 0;
-    if (now - last < 300) {
-      if (!likedByMe.includes(postId)) toggleLike(postId);
-      setDoubleTapHeart(postId);
-      setTimeout(() => setDoubleTapHeart(null), 900);
-    }
-    lastTapRef.current[postId] = now;
-  };
-
-  const openCommentsFor = async (postId) => {
-    if (openComments === postId) return setOpenComments(null);
-    setOpenComments(postId);
-    const { data } = await supabase.from("comments").select("id, user_id, body, created_at")
-      .eq("post_id", postId).order("created_at", { ascending: true }).limit(50);
-    const ids = [...new Set((data || []).map((c) => c.user_id))];
-    let profilesMap = {};
-    if (ids.length > 0) {
-      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
-      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
-    }
-    setCommentsMap((m) => ({ ...m, [postId]: (data || []).map((c) => ({ ...c, profile: profilesMap[c.user_id] || {} })) }));
-  };
-
-  const addComment = async (postId) => {
-    if (!commentText.trim()) return;
-    const body = commentText.trim(); setCommentText("");
-    const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: user.id, body });
-    if (error) return setMsg(error.message);
-    const post = feedPosts.find((p) => p.id === postId);
-    if (post && post.user_id !== user.id) {
-      await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "comment", post_id: postId, body: "commented: " + body });
-    }
-    openCommentsFor(postId);
-  };
-
-  const loadMyPosts = async () => {
-    const { data } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
-      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
-    setMyPosts(data || []);
-  };
-
-  const loadMyReels = async () => {
-    const { data } = await supabase.from("reels").select("id, video_url, caption, created_at, views")
-      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
-    setMyReels(data || []);
-  };
-
-  const loadSavedReels = async () => {
-    const { data: links } = await supabase.from("saved_reels").select("reel_id").eq("user_id", user.id);
-    const ids = (links || []).map((l) => l.reel_id);
-    setSavedReelIds(ids);
-    if (ids.length === 0) { setSavedReels([]); return; }
-    const { data: rs } = await supabase.from("reels").select("id, video_url, caption, created_at, views").in("id", ids);
-    setSavedReels(rs || []);
-  };
-
-  const computeOnline = async (ids) => {
-    if (!ids || ids.length === 0) { setOnlineIds([]); return; }
-    const { data } = await supabase.from("typing_status")
-      .select("user_id, updated_at").in("user_id", ids).eq("chat_with", "online");
-    const now = Date.now();
-    setOnlineIds((data || []).filter((r) => now - new Date(r.updated_at).getTime() < 120000).map((r) => r.user_id));
-  };
-
-  const loadFollowing = async () => {
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
-    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
-    const fOut = (f1 || []).map((r) => r.following);
-    const fIn = (f2 || []).map((r) => r.follower);
-    setFollowing(fOut); setFollowers(fIn);
-    await computeOnline([...new Set([...fOut, ...fIn])]);
-  };
-
-  const followUser = async (otherId) => {
-    const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
-    if (error && error.code !== "23505") return setMsg(error.message);
-    await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow", body: "started following you" });
-    loadFollowing();
-  };
-
-  const unfollowUser = async (otherId) => {
-    const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
-    if (error) return setMsg(error.message);
-    loadFollowing();
-  };
-
-  const openFollowList = async (type) => {
-    setFollowListOpen(type);
-    const ids = type === "followers" ? followers : following;
-    if (ids.length === 0) { setFollowListData([]); return; }
-    const { data } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url, city").in("id", ids);
-    setFollowListData(data || []);
-  };
-
-  const loadNotifs = async () => {
-    setBusy(true);
-    const { data } = await supabase.from("notifications").select("id, actor_id, type, post_id, body, is_read, created_at")
-      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
-    const ids = [...new Set((data || []).map((n) => n.actor_id))];
-    let profilesMap = {};
-    if (ids.length > 0) {
-      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
-      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
-    }
-    const mapped = (data || []).map((n) => ({ ...n, actor: profilesMap[n.actor_id] || {} }));
-    setNotifs(mapped);
-    setUnreadNotifs(mapped.filter((n) => !n.is_read).length);
-    setBusy(false);
-  };
-
-  const loadUnreadNotifs = async () => {
-    if (!user) return;
-    const { count } = await supabase.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false);
-    setUnreadNotifs(count || 0);
-  };
-
-  const reportUser = async (p) => {
-    if (!p || !p.id) return;
-    const reason = window.prompt("Why are you reporting this account/post?");
-    if (reason === null) return;
-    const { error } = await supabase.from("reports").insert({ reporter: user.id, reported: p.id, reason: reason.trim() });
-    if (error) return setMsg(error.message);
-    setOkMsg("Report submitted.");
-  };
-
-  const blockUser = async (p) => {
-    if (!p || !p.id) return;
-    if (!window.confirm("Block this user?")) return;
-    const { error } = await supabase.from("blocks").insert({ blocker: user.id, blocked: p.id });
-    if (error && error.code !== "23505") return setMsg(error.message);
-    setMatchList((l) => l.filter((x) => x.id !== p.id));
-    setChatWith(null); go("matches");
-  };
-
-  const loadBlockedUsers = async () => {
-    if (!user) return;
-    const { data: blocks } = await supabase.from("blocks").select("blocked").eq("blocker", user.id);
-    const ids = (blocks || []).map((b) => b.blocked);
-    if (ids.length === 0) { setBlockedUsersList([]); return; }
-    const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
-    setBlockedUsersList(profs || []);
-  };
-
-  const unblockUser = async (uid) => {
-    await supabase.from("blocks").delete().eq("blocker", user.id).eq("blocked", uid);
-    setOkMsg("User unblocked.");
-    loadBlockedUsers();
-  };
-
-  const getBlockedIds = async () => {
-    const { data } = await supabase.from("blocks").select("blocked").eq("blocker", user.id);
-    return (data || []).map((r) => r.blocked);
-  };
-
-  const searchProfiles = async (q) => {
-    setSearchQuery(q);
-    const query = q.trim().toLowerCase();
-    if (!query) { setSearchResults([]); setHashtagPosts([]); return; }
-    if (query.startsWith("#")) { await searchByHashtag(query); setSearchResults([]); return; }
-    setHashtagPosts([]);
-    const { data } = await supabase.from("profiles")
-      .select("id, name, username, display_name, age, city, bio, gender, avatar_url")
-      .neq("id", user.id)
-      .or(`name.ilike.%${query}%,username.ilike.%${query}%,display_name.ilike.%${query}%`)
-      .limit(30);
-    setSearchResults(data || []);
-  };
-
-  const loadMatches = async () => {
-    setBusy(true);
-    await loadFollowing();
-    await loadSuggested();
-
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
-    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
-    const fOut = (f1 || []).map((r) => r.following);
-    const fIn = (f2 || []).map((r) => r.follower);
-
-    const { data: msgs } = await supabase.from("messages")
-      .select("sender, receiver").or(`sender.eq.${user.id},receiver.eq.${user.id}`);
-    const chatIds = new Set();
-    (msgs || []).forEach((m) => {
-      if (m.sender !== user.id) chatIds.add(m.sender);
-      if (m.receiver !== user.id) chatIds.add(m.receiver);
-    });
-
-    const blockedIds = await getBlockedIds();
-    const ids = [...new Set([...fOut, ...fIn, ...chatIds])].filter((id) => id !== user.id && !blockedIds.includes(id));
-
-    if (ids.length === 0) { setBusy(false); setMatchList([]); return; }
-
-    const { data } = await supabase.from("profiles")
-      .select("id, name, username, display_name, age, city, avatar_url").in("id", ids);
-    const list = data || [];
-    setMatchList(list);
-    await computeOnline(ids);
-
-    const meta = {};
-    for (const u of list) {
-      const { data: ms } = await supabase.from("messages")
-        .select("id, sender, body, image_url, created_at")
-        .or(`and(sender.eq.${user.id},receiver.eq.${u.id}),and(sender.eq.${u.id},receiver.eq.${user.id})`)
-        .order("created_at", { ascending: false }).limit(10);
-      const last = ms && ms.length > 0 ? ms[0] : null;
-
-      let unread = 0;
-      if (ms && ms.length > 0) {
-        const fromOther = ms.filter((m) => m.sender === u.id);
-        if (fromOther.length > 0) {
-          const { data: reads } = await supabase.from("message_reads")
-            .select("message_id").eq("reader_id", user.id)
-            .in("message_id", fromOther.map((m) => m.id));
-          const readIds = (reads || []).map((r) => r.message_id);
-          unread = fromOther.filter((m) => !readIds.includes(m.id)).length;
-        }
-      }
-      meta[u.id] = { lastMsg: last ? (last.body || "📷 Photo") : "", time: last ? timeAgo(last.created_at) : "", unread };
-    }
-    setChatMeta(meta);
-    setBusy(false);
-  };
-
-  const openChat = (p) => {
-    setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null);
-    setOpenMenu(null); go("chat");
-  };
-
-  const loadChat = async (otherId) => {
-    const { data } = await supabase.from("messages").select("id, sender, body, image_url, created_at")
-      .or(`and(sender.eq.${user.id},receiver.eq.${otherId}),and(sender.eq.${otherId},receiver.eq.${user.id})`)
-      .order("created_at", { ascending: true }).limit(200);
-    const msgs = data || [];
-    setChatMsgs(msgs);
-    const toMark = msgs.filter((m) => m.sender === otherId).map((m) => m.id);
-    for (const id of toMark) await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id }).catch(() => {});
-    const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", otherId);
-    setReadMsgIds((reads || []).map((r) => r.message_id));
-    loadUnreadCount();
-  };
-
-  const sendMsg = async () => {
-    const text = chatText.trim();
-    if (!text || !chatWith) return;
-    setChatText(""); setMsg("");
-    const { error } = await supabase.from("messages").insert({ sender: user.id, receiver: chatWith.id, body: text });
-    if (error) return setMsg(error.message);
-    loadChat(chatWith.id);
-  };
-
-  const sendImage = async () => {
-    if (!chatImage || !chatWith) return;
-    setChatUploading(true); setMsg("");
-    const ext = chatImage.name.split(".").pop();
-    const path = user.id + "/chat-" + Date.now() + "." + ext;
-    const { error: upErr } = await supabase.storage.from("chat_images").upload(path, chatImage);
-    if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
-    const { data: pub } = supabase.storage.from("chat_images").getPublicUrl(path);
-    const { error: dbErr } = await supabase.from("messages").insert({ sender: user.id, receiver: chatWith.id, body: "", image_url: pub.publicUrl });
-    setChatUploading(false);
-    if (dbErr) return setMsg(dbErr.message);
-    setChatImage(null); loadChat(chatWith.id);
-  };
-
-  const setTypingStatus = async (isTyping) => {
-    if (!chatWith) return;
-    await supabase.from("typing_status").upsert({
-      user_id: user.id, chat_with: chatWith.id, is_typing: isTyping, updated_at: new Date().toISOString()
-    }, { onConflict: "user_id,chat_with" }).catch(() => {});
-  };
-
-  const loadUnreadCount = async () => {
-    const { data: msgs } = await supabase.from("messages").select("id, sender").eq("receiver", user.id);
-    if (!msgs) return;
-    const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", user.id);
-    const readIds = (reads || []).map((r) => r.message_id);
-    setUnreadCount(msgs.filter((m) => !readIds.includes(m.id)).length);
-  };
-
-  const logAdminAction = async (action, targetType, targetId, details) => {
-    await supabase.from("admin_audit_logs").insert({ admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details }).catch(() => {});
-  };
-
-  const loadAdmin = async () => {
-    setBusy(true); setMsg(""); setOkMsg("");
-    const { data: adminData, error: adminError } = await supabase.rpc("is_admin");
-    if (adminError || !adminData) { setBusy(false); setIsAdmin(false); return; }
-    setIsAdmin(true);
-
-    const { data: reps } = await supabase.from("reports").select("*").order("created_at", { ascending: false }).limit(100);
-    const { data: users } = await supabase.from("profiles").select("*").limit(200);
-    const { data: posts } = await supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(100);
-    const { data: reelsData } = await supabase.from("reels").select("*").order("created_at", { ascending: false }).limit(100);
-    const { data: logs } = await supabase.from("admin_audit_logs").select("*").order("created_at", { ascending: false }).limit(50);
-
-    setAdminReports(reps || []); setAdminUsers(users || []); setAdminPosts(posts || []); setAdminReels(reelsData || []); setAuditLogs(logs || []);
-
-    const { count: usersCount } = await supabase.from("profiles").select("*", { count: "exact", head: true });
-    const { count: postsCount } = await supabase.from("posts").select("*", { count: "exact", head: true });
-    const { count: reelsCount } = await supabase.from("reels").select("*", { count: "exact", head: true });
-    const { count: reportsCount } = await supabase.from("reports").select("*", { count: "exact", head: true });
-    const { count: bannedCount } = await supabase.from("profiles").select("*", { count: "exact", head: true }).eq("is_banned", true);
-    setAdminStats({ users: usersCount || 0, posts: postsCount || 0, reels: reelsCount || 0, reports: reportsCount || 0, banned: bannedCount || 0 });
-    setBusy(false);
-  };
-
-  const banUser = async (p) => {
-    if (!window.confirm("Ban this user?")) return;
-    const { error } = await supabase.from("profiles").update({ is_banned: true }).eq("id", p.id);
-    if (error) return setMsg(error.message);
-    await logAdminAction("ban_user", "user", p.id, "Banned " + (p.name || p.id));
-    setOkMsg("User banned."); loadAdmin();
-  };
-
-  const unbanUser = async (p) => {
-    const { error } = await supabase.from("profiles").update({ is_banned: false }).eq("id", p.id);
-    if (error) return setMsg(error.message);
-    await logAdminAction("unban_user", "user", p.id, "Unbanned " + (p.name || p.id));
-    setOkMsg("User unbanned."); loadAdmin();
-  };
-
-  const adminDeletePost = async (postId) => {
-    if (!window.confirm("Delete this post as Admin?")) return;
-    await supabase.from("posts").delete().eq("id", postId);
-    await logAdminAction("delete_post", "post", postId, "Deleted post");
-    setOkMsg("Post deleted."); loadAdmin();
-  };
-
-  const adminDeleteReel = async (reelId) => {
-    if (!window.confirm("Delete this reel as Admin?")) return;
-    await supabase.from("reels").delete().eq("id", reelId);
-    await logAdminAction("delete_reel", "reel", reelId, "Deleted reel");
-    setOkMsg("Reel deleted."); loadAdmin();
-  };
-
-  const loadOtherProfile = async (uid) => {
-    setBusy(true); setMsg(""); setViewProfilePrivateLocked(false);
-    const { data: prof, error } = await supabase.from("profiles").select("*").eq("id", uid).single();
-    if (error || !prof) { setBusy(false); setViewProfile(null); return setMsg("Profile not found."); }
-    setViewProfile(prof);
-
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
-    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", uid);
-    setViewProfileFollowing((f1 || []).map((r) => r.following));
-    setViewProfileFollowers((f2 || []).map((r) => r.follower));
-
-    const { data: myFollow } = await supabase.from("follows").select("following").eq("follower", user.id).eq("following", uid).maybeSingle();
-    const isFollowingThis = !!myFollow;
-    const isPrivate = prof.is_private === true;
-    const canView = !isPrivate || uid === user.id || isFollowingThis;
-
-    if (!canView) {
-      setViewProfilePrivateLocked(true);
-      setViewProfilePosts([]);
-    } else {
-      const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
-        .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
-      setViewProfilePosts(posts || []);
-    }
-    setBusy(false);
-  };
-
-  const openUserProfile = (p) => { if (p && p.id) navigate("/user/" + p.id); };
-
-  const loadPostView = async (pid) => {
-    setBusy(true); setMsg("");
-    const { data: p, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at, views, post_type").eq("id", pid).single();
-    if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
-    const { data: prof } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").eq("id", p.user_id).single();
-    setViewPost({ ...p, profile: prof || {} });
-    const { data: likes } = await supabase.from("post_likes").select("user_id").eq("post_id", pid);
-    setPostLikes((old) => ({ ...old, [pid]: (likes || []).length }));
-    trackPostView(pid);
-    setBusy(false);
-  };
-
-  const openPostView = (postId) => navigate("/post/" + postId);
-
+  /* ================= Stories (Instagram Visibility) ================= */
   const loadStories = async () => {
+    if (!user) return;
+    // पहले मेरे following लोगों की IDs निकालो
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const followingIds = new Set((f1 || []).map((r) => r.following));
+    followingIds.add(user.id); // मेरी अपनी story भी
+
     const { data, error } = await supabase.from("stories")
-      .select("id, user_id, media_url, media_type, caption, created_at, expires_at")
+      .select("id, user_id, media_url, media_type, caption, created_at, expires_at, audience, overlays_json, filter_name, effect_name, music_title, music_url, voiceover_url, tagged_users, poll_json, ai_label")
       .gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false });
     if (error) return;
+
+    // Filter: सिर्फ़ following लोगों की + प्राइवेसी नियम
+    // प्राइवेट अकाउंट वाले यूज़र की story सिर्फ़ तब दिखे जब उन्होंने हमें follow किया हो (friends) या वह हमें follow करते हों
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
+    const followersIds = new Set((f2 || []).map((r) => r.follower));
+    const { data: closeFr } = await supabase.from("close_friends").select("friend_id").eq("user_id", user.id);
+    const closeFriendIds = new Set((closeFr || []).map((r) => r.friend_id));
+
+    const filtered = (data || []).filter((s) => {
+      if (!followingIds.has(s.user_id)) return false;
+      if (s.user_id === user.id) return true;
+      if (s.audience === "close_friends") return closeFriendIds.has(user.id);
+      if (s.audience === "followers") return followersIds.has(s.user_id) && followingIds.has(s.user_id);
+      return true;
+    });
+
     const groupMap = {};
-    (data || []).forEach((s) => {
+    filtered.forEach((s) => {
       if (!groupMap[s.user_id]) groupMap[s.user_id] = [];
       groupMap[s.user_id].push(s);
     });
     const userIds = Object.keys(groupMap);
     let profilesMap = {};
     if (userIds.length > 0) {
-      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", userIds);
+      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url, is_private").in("id", userIds);
       (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
     }
     const grouped = userIds.map((uid) => ({
@@ -1326,10 +1124,301 @@ function App() {
     setViewingStory(null); loadStories();
   };
 
+  /* ================= Follow Requests + Close Friends ================= */
+  const loadFollowRequests = async () => {
+    if (!user) return;
+    const { data } = await supabase.from("follow_requests").select("id, requester_id, created_at").eq("target_id", user.id).eq("status", "pending");
+    const ids = (data || []).map(r => r.requester_id);
+    let pmap = {};
+    if (ids.length) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
+      (profs || []).forEach(p => { pmap[p.id] = p; });
+    }
+    setFollowRequests((data || []).map(r => ({ ...r, requester: pmap[r.requester_id] || {} })));
+  };
+
+  const acceptFollowRequest = async (req) => {
+    await supabase.from("follow_requests").update({ status: "accepted" }).eq("id", req.id);
+    await supabase.from("follows").insert({ follower: req.requester_id, following: user.id }).catch(() => {});
+    await supabase.from("notifications").insert({ user_id: req.requester_id, actor_id: user.id, type: "follow", body: "accepted your follow request" }).catch(() => {});
+    setOkMsg("Follow request accepted.");
+    loadFollowRequests(); loadFollowing();
+  };
+
+  const declineFollowRequest = async (req) => {
+    await supabase.from("follow_requests").update({ status: "declined" }).eq("id", req.id);
+    setOkMsg("Follow request declined.");
+    loadFollowRequests();
+  };
+
+  const loadCloseFriends = async () => {
+    if (!user) return;
+    const { data } = await supabase.from("close_friends").select("friend_id").eq("user_id", user.id);
+    setCloseFriends((data || []).map(r => r.friend_id));
+  };
+
+  const toggleCloseFriend = async (friendId) => {
+    if (closeFriends.includes(friendId)) {
+      await supabase.from("close_friends").delete().eq("user_id", user.id).eq("friend_id", friendId);
+    } else {
+      await supabase.from("close_friends").insert({ user_id: user.id, friend_id: friendId });
+    }
+    loadCloseFriends();
+  };
+
+  /* ================= Follow / Unfollow (Private uses Request) ================= */
+  const followUser = async (otherId) => {
+    // चेक करो target private है या नहीं
+    const { data: prof } = await supabase.from("profiles").select("is_private").eq("id", otherId).maybeSingle();
+    if (prof && prof.is_private) {
+      // Follow request भेजो
+      await supabase.from("follow_requests").insert({ requester_id: user.id, target_id: otherId, status: "pending" }).catch(() => {});
+      await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow_request", body: "sent you a follow request" }).catch(() => {});
+      setOkMsg("Follow request sent.");
+      return;
+    }
+    const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
+    if (error && error.code !== "23505") return setMsg(error.message);
+    await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow", body: "started following you" }).catch(() => {});
+    loadFollowing();
+  };
+
+  const unfollowUser = async (otherId) => {
+    const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
+    if (error) return setMsg(error.message);
+    loadFollowing();
+  };
+
+  const loadFollowing = async () => {
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
+    const fOut = (f1 || []).map((r) => r.following);
+    const fIn = (f2 || []).map((r) => r.follower);
+    setFollowing(fOut); setFollowers(fIn);
+    await computeOnline([...new Set([...fOut, ...fIn])]);
+  };
+
+  const openFollowList = async (type) => {
+    setFollowListOpen(type);
+    const ids = type === "followers" ? followers : following;
+    if (ids.length === 0) { setFollowListData([]); return; }
+    const { data } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url, city").in("id", ids);
+    setFollowListData(data || []);
+  };
+
+  /* ================= Chat / Messages (Private + Requests + Disappear + ViewOnce + Lock + Reactions) ================= */
+  const loadMatches = async () => {
+    setBusy(true);
+    await loadFollowing();
+    await loadSuggested();
+
+    const { data: msgs } = await supabase.from("messages")
+      .select("sender, receiver, is_request, deleted_for_all")
+      .or(`sender.eq.${user.id},receiver.eq.${user.id}`);
+    const chatIds = new Set();
+    const reqIds = new Set();
+    (msgs || []).forEach((m) => {
+      if (m.deleted_for_all) return;
+      const other = m.sender === user.id ? m.receiver : m.sender;
+      if (m.is_request && m.receiver === user.id) reqIds.add(other);
+      else chatIds.add(other);
+    });
+
+    const blockedIds = await getBlockedIds();
+    const directIds = [...chatIds].filter(id => id !== user.id && !blockedIds.includes(id));
+    const requestIds = [...reqIds].filter(id => id !== user.id && !blockedIds.includes(id));
+
+    const fetchProfiles = async (ids) => {
+      if (!ids.length) return [];
+      const { data } = await supabase.from("profiles").select("id, name, username, display_name, age, city, avatar_url, is_private").in("id", ids);
+      return data || [];
+    };
+
+    const list = await fetchProfiles(directIds);
+    const reqList = await fetchProfiles(requestIds);
+    setMatchList(list);
+    setChatRequests(reqList);
+    await computeOnline(directIds);
+
+    const meta = {};
+    for (const u of [...list, ...reqList]) {
+      const { data: ms } = await supabase.from("messages")
+        .select("id, sender, body, image_url, created_at")
+        .or(`and(sender.eq.${user.id},receiver.eq.${u.id}),and(sender.eq.${u.id},receiver.eq.${user.id})`)
+        .eq("deleted_for_all", false)
+        .order("created_at", { ascending: false }).limit(10);
+      const last = ms && ms.length > 0 ? ms[0] : null;
+      let unread = 0;
+      if (ms && ms.length > 0) {
+        const fromOther = ms.filter((m) => m.sender === u.id);
+        if (fromOther.length > 0) {
+          const { data: reads } = await supabase.from("message_reads")
+            .select("message_id").eq("reader_id", user.id)
+            .in("message_id", fromOther.map((m) => m.id));
+          const readIds = (reads || []).map((r) => r.message_id);
+          unread = fromOther.filter((m) => !readIds.includes(m.id)).length;
+        }
+      }
+      meta[u.id] = { lastMsg: last ? (last.body || "📷 Photo") : "", time: last ? timeAgo(last.created_at) : "", unread };
+    }
+    setChatMeta(meta);
+    setBusy(false);
+  };
+
+  const openChat = async (p) => {
+    // Locked चैट? PIN माँगो
+    const { data: cs } = await supabase.from("chat_settings")
+      .select("*").or(`and(user_a.eq.${user.id},user_b.eq.${p.id}),and(user_a.eq.${p.id},user_b.eq.${user.id})`).maybeSingle();
+    if (cs?.locked) {
+      setChatLockPrompt(p); setPinEntry(""); return;
+    }
+    setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null);
+    setOpenMenu(null); go("chat");
+  };
+
+  const verifyChatPin = async () => {
+    if (pinEntry !== chatSettings.pin_hash) return setMsg("Incorrect PIN");
+    const p = chatLockPrompt; setChatLockPrompt(null); setPinEntry("");
+    setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null);
+    navigate("/chat");
+  };
+
+  const loadChatSettings = async (otherId) => {
+    const { data } = await supabase.from("chat_settings")
+      .select("*").or(`and(user_a.eq.${user.id},user_b.eq.${otherId}),and(user_a.eq.${otherId},user_b.eq.${user.id})`).maybeSingle();
+    if (data) setChatSettings({
+      disappear_seconds: data.disappear_seconds || 0,
+      locked: !!data.locked,
+      pin_hash: data.pin_hash || null,
+      hide_notif_text: !!data.hide_notif_text
+    });
+    else setChatSettings({ disappear_seconds: 0, locked: false, pin_hash: null, hide_notif_text: false });
+  };
+
+  const updateChatSetting = async (patch) => {
+    if (!chatWith) return;
+    const a = user.id < chatWith.id ? user.id : chatWith.id;
+    const b = user.id < chatWith.id ? chatWith.id : user.id;
+    const { data: ex } = await supabase.from("chat_settings").select("id").eq("user_a", a).eq("user_b", b).maybeSingle();
+    if (ex) {
+      await supabase.from("chat_settings").update(patch).eq("id", ex.id);
+    } else {
+      await supabase.from("chat_settings").insert({ user_a: a, user_b: b, ...patch }).catch(() => {});
+    }
+    setChatSettings(prev => ({ ...prev, ...patch }));
+    setOkMsg("Chat setting updated.");
+  };
+
+  const loadChat = async (otherId) => {
+    const { data } = await supabase.from("messages")
+      .select("id, sender, receiver, body, image_url, created_at, expires_at, view_once, viewed, deleted_for_all, deleted_for_me, reply_to_id, pinned, reactions, shared_post_id, shared_reel_id, shared_type, shared_preview")
+      .or(`and(sender.eq.${user.id},receiver.eq.${otherId}),and(sender.eq.${otherId},receiver.eq.${user.id})`)
+      .order("created_at", { ascending: true }).limit(200);
+    const now = Date.now();
+    const msgs = (data || []).filter(m => {
+      if (m.expires_at && new Date(m.expires_at).getTime() < now) return false;
+      if (m.deleted_for_me && Array.isArray(m.deleted_for_me) && m.deleted_for_me.includes(user.id)) return false;
+      return true;
+    });
+    setChatMsgs(msgs);
+    const pinned = msgs.find(m => m.pinned);
+    setPinnedMsg(pinned || null);
+
+    // mark reads only if userSettings.show_read_receipts OR just mark locally
+    if (userSettings.show_read_receipts) {
+      const toMark = msgs.filter((m) => m.sender === otherId && !m.view_once).map((m) => m.id);
+      for (const id of toMark) await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id }).catch(() => {});
+    }
+    const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", otherId);
+    setReadMsgIds((reads || []).map((r) => r.message_id));
+    loadUnreadCount();
+  };
+
+  const sendMsg = async () => {
+    const text = chatText.trim();
+    if (!text || !chatWith) return;
+    const replyId = replyTarget?.id || null;
+    setChatText(""); setReplyTarget(null); setMsg("");
+    let expires_at = null;
+    if (chatSettings.disappear_seconds > 0) expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    const { error } = await supabase.from("messages").insert({
+      sender: user.id, receiver: chatWith.id, body: text, reply_to_id: replyId, expires_at
+    });
+    if (error) return setMsg(error.message);
+    loadChat(chatWith.id);
+  };
+
+  const sendImage = async () => {
+    if (!chatImage || !chatWith) return;
+    setChatUploading(true); setMsg("");
+    const ext = chatImage.name.split(".").pop();
+    const path = user.id + "/chat-" + Date.now() + "." + ext;
+    const { error: upErr } = await supabase.storage.from("chat_images").upload(path, chatImage);
+    if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
+    const { data: pub } = supabase.storage.from("chat_images").getPublicUrl(path);
+    let expires_at = null;
+    if (chatSettings.disappear_seconds > 0) expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    const { error: dbErr } = await supabase.from("messages").insert({
+      sender: user.id, receiver: chatWith.id, body: "", image_url: pub.publicUrl,
+      view_once: viewOnceMode, expires_at
+    });
+    setChatUploading(false);
+    if (dbErr) return setMsg(dbErr.message);
+    setChatImage(null); setViewOnceMode(false); loadChat(chatWith.id);
+  };
+
+  const setTypingStatus = async (isTyping) => {
+    if (!chatWith || !userSettings.send_typing) return;
+    await supabase.from("typing_status").upsert({
+      user_id: user.id, chat_with: chatWith.id, is_typing: isTyping, updated_at: new Date().toISOString()
+    }, { onConflict: "user_id,chat_with" }).catch(() => {});
+  };
+
+  const loadUnreadCount = async () => {
+    const { data: msgs } = await supabase.from("messages").select("id, sender, deleted_for_all").eq("receiver", user.id);
+    if (!msgs) return;
+    const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", user.id);
+    const readIds = (reads || []).map((r) => r.message_id);
+    setUnreadCount(msgs.filter((m) => !m.deleted_for_all && !readIds.includes(m.id)).length);
+  };
+
+  const reactToMessage = async (msg, emoji) => {
+    const prev = msg.reactions || {};
+    prev[user.id] = emoji;
+    await supabase.from("messages").update({ reactions: prev }).eq("id", msg.id);
+    setMsgMenu(null); loadChat(chatWith.id);
+  };
+
+  const copyMessage = (msg) => {
+    navigator.clipboard?.writeText(msg.body || "");
+    setOkMsg("Copied!"); setMsgMenu(null);
+  };
+
+  const deleteMessageConfirm = async (alsoForOther) => {
+    if (!msgDeleteConfirm) return;
+    const m = msgDeleteConfirm;
+    if (alsoForOther) {
+      await supabase.from("messages").update({ deleted_for_all: true, body: "This message was deleted", image_url: null }).eq("id", m.id);
+    } else {
+      const prev = Array.isArray(m.deleted_for_me) ? m.deleted_for_me : [];
+      if (!prev.includes(user.id)) prev.push(user.id);
+      await supabase.from("messages").update({ deleted_for_me: prev }).eq("id", m.id);
+    }
+    setMsgDeleteConfirm(null); setMsgMenu(null);
+    loadChat(chatWith?.id);
+  };
+
+  const pinMessage = async (msg) => {
+    await supabase.from("messages").update({ pinned: false }).or(`sender.eq.${user.id},receiver.eq.${user.id}`);
+    await supabase.from("messages").update({ pinned: true }).eq("id", msg.id);
+    setMsgMenu(null); loadChat(chatWith?.id);
+  };
+
+  /* ================= Reels ================= */
   const loadReels = async () => {
     setBusy(true); setMsg("");
     const { data, error } = await supabase.from("reels")
-      .select("id, user_id, video_url, caption, created_at, views")
+      .select("id, user_id, video_url, caption, created_at, views, audience, overlays_json, filter_name, effect_name, music_title, music_url, voiceover_url, cover_time, tagged_users, poll_json, prompt_text, audio_name, ai_label")
       .order("created_at", { ascending: false }).limit(50);
     if (error) { setBusy(false); return setMsg(error.message); }
     const ids = [...new Set((data || []).map((r) => r.user_id))];
@@ -1368,6 +1457,7 @@ function App() {
   };
 
   const openReelComments = async (reelId) => {
+    setCommentSheetReel(reelId);
     const { data } = await supabase.from("reel_comments").select("id, user_id, body, created_at")
       .eq("reel_id", reelId).order("created_at", { ascending: true }).limit(50);
     const ids = [...new Set((data || []).map((c) => c.user_id))];
@@ -1395,8 +1485,794 @@ function App() {
     }
   };
 
-  const message = msg ? (<p style={{ color: "var(--red)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{msg}</p>) : null;
-  const okMessage = okMsg ? (<p style={{ color: "var(--blue)", fontWeight: 600, margin: "6px 0", fontSize: 13 }}>{okMsg}</p>) : null;
+  /* ================= Profile / Posts / Saved ================= */
+  const loadMyPosts = async () => {
+    const { data } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
+      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
+    setMyPosts(data || []);
+  };
+
+  const loadMyReels = async () => {
+    const { data } = await supabase.from("reels").select("id, video_url, caption, created_at, views")
+      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
+    setMyReels(data || []);
+  };
+
+  const loadSavedReels = async () => {
+    const { data: links } = await supabase.from("saved_reels").select("reel_id").eq("user_id", user.id);
+    const ids = (links || []).map((l) => l.reel_id);
+    setSavedReelIds(ids);
+    if (ids.length === 0) { setSavedReels([]); return; }
+    const { data: rs } = await supabase.from("reels").select("id, video_url, caption, created_at, views").in("id", ids);
+    setSavedReels(rs || []);
+  };
+
+  const computeOnline = async (ids) => {
+    if (!ids || ids.length === 0) { setOnlineIds([]); return; }
+    const { data } = await supabase.from("typing_status")
+      .select("user_id, updated_at").in("user_id", ids).eq("chat_with", "online");
+    const now = Date.now();
+    setOnlineIds((data || []).filter((r) => now - new Date(r.updated_at).getTime() < 120000).map((r) => r.user_id));
+  };
+
+  /* ================= Notifications ================= */
+  const loadNotifs = async () => {
+    setBusy(true);
+    const { data } = await supabase.from("notifications").select("id, actor_id, type, post_id, body, is_read, created_at")
+      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
+    const ids = [...new Set((data || []).map((n) => n.actor_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    const mapped = (data || []).map((n) => ({ ...n, actor: profilesMap[n.actor_id] || {} }));
+    setNotifs(mapped);
+    setUnreadNotifs(mapped.filter((n) => !n.is_read).length);
+    setBusy(false);
+  };
+
+  const loadUnreadNotifs = async () => {
+    if (!user) return;
+    const { count } = await supabase.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false);
+    setUnreadNotifs(count || 0);
+  };
+
+  const reportUser = async (p) => {
+    if (!p || !p.id) return;
+    const reason = window.prompt("Why are you reporting this account/post?");
+    if (reason === null) return;
+    const { error } = await supabase.from("reports").insert({ reporter: user.id, reported: p.id, reason: reason.trim() });
+    if (error) return setMsg(error.message);
+    setOkMsg("Report submitted.");
+  };
+
+  const blockUser = async (p) => {
+    if (!p || !p.id) return;
+    if (!window.confirm("Block this user?")) return;
+    const { error } = await supabase.from("blocks").insert({ blocker: user.id, blocked: p.id });
+    if (error && error.code !== "23505") return setMsg(error.message);
+    setMatchList((l) => l.filter((x) => x.id !== p.id));
+    setChatWith(null); go("matches");
+  };
+
+  const loadBlockedUsers = async () => {
+    if (!user) return;
+    const { data: blocks } = await supabase.from("blocks").select("blocked").eq("blocker", user.id);
+    const ids = (blocks || []).map((b) => b.blocked);
+    if (ids.length === 0) { setBlockedUsersList([]); return; }
+    const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
+    setBlockedUsersList(profs || []);
+  };
+
+  const unblockUser = async (uid) => {
+    await supabase.from("blocks").delete().eq("blocker", user.id).eq("blocked", uid);
+    setOkMsg("User unblocked."); loadBlockedUsers();
+  };
+
+  const getBlockedIds = async () => {
+    const { data } = await supabase.from("blocks").select("blocked").eq("blocker", user.id);
+    return (data || []).map((r) => r.blocked);
+  };
+
+  const searchProfiles = async (q) => {
+    setSearchQuery(q);
+    const query = q.trim().toLowerCase();
+    if (!query) { setSearchResults([]); setHashtagPosts([]); return; }
+    if (query.startsWith("#")) { await searchByHashtag(query); setSearchResults([]); return; }
+    setHashtagPosts([]);
+    const { data } = await supabase.from("profiles")
+      .select("id, name, username, display_name, age, city, bio, gender, avatar_url")
+      .neq("id", user.id)
+      .or(`name.ilike.%${query}%,username.ilike.%${query}%,display_name.ilike.%${query}%`)
+      .limit(30);
+    setSearchResults(data || []);
+  };
+
+  /* ================= Other Profile (Private + Request) ================= */
+  const loadOtherProfile = async (uid) => {
+    setBusy(true); setMsg(""); setViewProfilePrivateLocked(false); setViewProfileRequested(false);
+    const { data: prof, error } = await supabase.from("profiles").select("*").eq("id", uid).single();
+    if (error || !prof) { setBusy(false); setViewProfile(null); return setMsg("Profile not found."); }
+    setViewProfile(prof);
+
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", uid);
+    setViewProfileFollowing((f1 || []).map((r) => r.following));
+    setViewProfileFollowers((f2 || []).map((r) => r.follower));
+
+    const { data: myFollow } = await supabase.from("follows").select("following").eq("follower", user.id).eq("following", uid).maybeSingle();
+    const isFollowingThis = !!myFollow;
+
+    // Check pending request
+    const { data: req } = await supabase.from("follow_requests").select("id, status").eq("requester_id", user.id).eq("target_id", uid).eq("status", "pending").maybeSingle();
+    setViewProfileRequested(!!req);
+
+    const isPrivate = prof.is_private === true;
+    const canView = !isPrivate || uid === user.id || isFollowingThis;
+
+    if (!canView) {
+      setViewProfilePrivateLocked(true);
+      setViewProfilePosts([]);
+    } else {
+      const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
+        .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
+      setViewProfilePosts(posts || []);
+    }
+    setBusy(false);
+  };
+
+  const openUserProfile = (p) => { if (p && p.id) navigate("/user/" + p.id); };
+
+  const loadPostView = async (pid) => {
+    setBusy(true); setMsg("");
+    const { data: p, error } = await supabase.from("posts")
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type").eq("id", pid).single();
+    if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
+    const { data: prof } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").eq("id", p.user_id).single();
+    setViewPost({ ...p, profile: prof || {} });
+    const { data: likes } = await supabase.from("post_likes").select("user_id").eq("post_id", pid);
+    setPostLikes((old) => ({ ...old, [pid]: (likes || []).length }));
+    trackPostView(pid);
+    setBusy(false);
+  };
+
+  const openPostView = (postId) => navigate("/post/" + postId);
+
+  /* ================= Admin ================= */
+  const logAdminAction = async (action, targetType, targetId, details) => {
+    await supabase.from("admin_audit_logs").insert({ admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details }).catch(() => {});
+  };
+
+  const loadAdmin = async () => {
+    setBusy(true); setMsg(""); setOkMsg("");
+    const { data: adminData, error: adminError } = await supabase.rpc("is_admin");
+    if (adminError || !adminData) { setBusy(false); setIsAdmin(false); return; }
+    setIsAdmin(true);
+
+    const { data: reps } = await supabase.from("reports").select("*").order("created_at", { ascending: false }).limit(100);
+    const { data: users } = await supabase.from("profiles").select("*").limit(200);
+    const { data: posts } = await supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(100);
+    const { data: reelsData } = await supabase.from("reels").select("*").order("created_at", { ascending: false }).limit(100);
+    const { data: logs } = await supabase.from("admin_audit_logs").select("*").order("created_at", { ascending: false }).limit(50);
+
+    setAdminReports(reps || []); setAdminUsers(users || []); setAdminPosts(posts || []); setAdminReels(reelsData || []); setAuditLogs(logs || []);
+
+    const { count: usersCount } = await supabase.from("profiles").select("*", { count: "exact", head: true });
+    const { count: postsCount } = await supabase.from("posts").select("*", { count: "exact", head: true });
+    const { count: reelsCount } = await supabase.from("reels").select("*", { count: "exact", head: true });
+    const { count: reportsCount } = await supabase.from("reports").select("*", { count: "exact", head: true });
+    const { count: bannedCount } = await supabase.from("profiles").select("*", { count: "exact", head: true }).eq("is_banned", true);
+    setAdminStats({ users: usersCount || 0, posts: postsCount || 0, reels: reelsCount || 0, reports: reportsCount || 0, banned: bannedCount || 0 });
+    setBusy(false);
+  };
+
+  const banUser = async (p) => {
+    if (!window.confirm("Ban this user?")) return;
+    const { error } = await supabase.from("profiles").update({ is_banned: true }).eq("id", p.id);
+    if (error) return setMsg(error.message);
+    await logAdminAction("ban_user", "user", p.id, "Banned " + (p.name || p.id));
+    setOkMsg("User banned."); loadAdmin();
+  };
+
+  const unbanUser = async (p) => {
+    const { error } = await supabase.from("profiles").update({ is_banned: false }).eq("id", p.id);
+    if (error) return setMsg(error.message);
+    await logAdminAction("unban_user", "user", p.id, "Unbanned " + (p.name || p.id));
+    setOkMsg("User unbanned."); loadAdmin();
+  };
+
+  const adminDeletePost = async (postId) => {
+    if (!window.confirm("Delete this post as Admin?")) return;
+    await supabase.from("posts").delete().eq("id", postId);
+    await logAdminAction("delete_post", "post", postId, "Deleted post");
+    setOkMsg("Post deleted."); loadAdmin();
+  };
+
+  const adminDeleteReel = async (reelId) => {
+    if (!window.confirm("Delete this reel as Admin?")) return;
+    await supabase.from("reels").delete().eq("id", reelId);
+    await logAdminAction("delete_reel", "reel", reelId, "Deleted reel");
+    setOkMsg("Reel deleted."); loadAdmin();
+  };
+
+  const deletePost = async (postId) => {
+    if (!window.confirm("Delete this post permanently?")) return;
+    const { error } = await supabase.from("posts").delete().eq("id", postId).eq("user_id", user.id);
+    if (error) return setMsg(error.message);
+    setOkMsg("Post deleted."); loadFeed(true);
+    if (page === "profile") loadMyPosts();
+  };
+
+  const deleteReel = async (reelId) => {
+    if (!window.confirm("Delete this reel permanently?")) return;
+    const { error } = await supabase.from("reels").delete().eq("id", reelId).eq("user_id", user.id);
+    if (error) return setMsg(error.message);
+    setOkMsg("Reel deleted."); loadReels();
+    if (page === "profile") loadMyReels();
+  };
+
+  const toggleLike = async (postId) => {
+    const already = likedByMe.includes(postId);
+    if (already) await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+    else {
+      await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
+      const post = feedPosts.find((p) => p.id === postId);
+      if (post && post.user_id !== user.id) {
+        await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "like", post_id: postId, body: "liked your post" });
+      }
+    }
+    loadFeed(true);
+  };
+
+  const handleDoubleTap = (postId) => {
+    const now = Date.now();
+    const last = lastTapRef.current[postId] || 0;
+    if (now - last < 300) {
+      if (!likedByMe.includes(postId)) toggleLike(postId);
+      setDoubleTapHeart(postId);
+      setTimeout(() => setDoubleTapHeart(null), 900);
+    }
+    lastTapRef.current[postId] = now;
+  };
+
+  const openCommentsFor = async (postId) => {
+    setCommentSheetPost(postId);
+    const { data } = await supabase.from("comments").select("id, user_id, body, created_at, parent_id")
+      .eq("post_id", postId).order("created_at", { ascending: true }).limit(50);
+    const ids = [...new Set((data || []).map((c) => c.user_id))];
+    let profilesMap = {};
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
+      (profs || []).forEach((pr) => { profilesMap[pr.id] = pr; });
+    }
+    setCommentsMap((m) => ({ ...m, [postId]: (data || []).map((c) => ({ ...c, profile: profilesMap[c.user_id] || {} })) }));
+  };
+
+  const addComment = async (postId, parentId = null) => {
+    if (!commentText.trim()) return;
+    const body = commentText.trim(); setCommentText("");
+    const { error } = await supabase.from("comments").insert({ post_id: postId, user_id: user.id, body, parent_id: parentId });
+    if (error) return setMsg(error.message);
+    const post = feedPosts.find((p) => p.id === postId);
+    if (post && post.user_id !== user.id) {
+      await supabase.from("notifications").insert({ user_id: post.user_id, actor_id: user.id, type: "comment", post_id: postId, body: "commented: " + body });
+    }
+    openCommentsFor(postId);
+  };
+
+  const loadNotes = async () => {
+    if (!user) return;
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const ids = [user.id, ...(f1 || []).map((r) => r.following)];
+    const { data } = await supabase.from("profiles")
+      .select("id, username, name, display_name, avatar_url, note_text, note_expires_at")
+      .in("id", ids);
+    const now = Date.now();
+    const valid = (data || []).filter((p) => p.note_text && (!p.note_expires_at || new Date(p.note_expires_at).getTime() > now));
+    setNotesList(valid);
+  };
+
+  const saveNote = async () => {
+    const text = noteDraft.trim();
+    if (!text) return;
+    const exp = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const { error } = await supabase.from("profiles").update({ note_text: text, note_expires_at: exp }).eq("id", user.id);
+    if (error) return setMsg("Run SQL to enable Notes.");
+    setMe((m) => ({ ...m, note_text: text }));
+    setNoteModalOpen(false); setOkMsg("Note shared!"); loadNotes();
+  };
+
+  // Chat Share Sheet helpers
+  const openShareSheet = (data) => {
+    setShareSheetData(data);
+    loadShareTargets();
+  };
+  const loadShareTargets = async () => {
+    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", user.id);
+    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", user.id);
+    const ids = [...new Set([...(f1 || []).map(r => r.following), ...(f2 || []).map(r => r.follower)])].filter(id => id !== user.id);
+    if (!ids.length) return setShareTargets([]);
+    const { data } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").in("id", ids);
+    setShareTargets(data || []);
+  };
+  const [shareTargets, setShareTargets] = useState([]);
+
+  const sendReelToUser = async (reel, targetUser) => {
+    // Create/find chat? Just send a message with shared preview
+    const preview = { title: "Reel", caption: reel.caption, thumb: reel.video_url, reel_id: reel.id, type: "reel" };
+    await supabase.from("messages").insert({
+      sender: user.id, receiver: targetUser.id, body: "", shared_reel_id: reel.id, shared_type: "reel", shared_preview: preview, is_request: !following.includes(targetUser.id)
+    });
+    setOkMsg("Sent to " + (targetUser.username || targetUser.name) + "!");
+    setShareSheetData(null);
+  };
+
+  const sendPostToUser = async (post, targetUser) => {
+    const preview = { title: "Post", caption: post.caption, thumb: post.image_url, post_id: post.id, type: "post" };
+    await supabase.from("messages").insert({
+      sender: user.id, receiver: targetUser.id, body: "", shared_post_id: post.id, shared_type: "post", shared_preview: preview, is_request: !following.includes(targetUser.id)
+    });
+    setOkMsg("Sent to " + (targetUser.username || targetUser.name) + "!");
+    setShareSheetData(null);
+  };
+    /* ================= CREATE / EDITOR ENGINE ================= */
+  const handleCreateMediaSelected = (file, targetTab) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const isVideo = file.type.startsWith("video/");
+    setEditorFile(file);
+    setEditorUrl(url);
+    setEditorMediaType(isVideo ? "video" : "image");
+    setEditorMode(targetTab || "STORY");
+    setEditorPlaying(isVideo);
+    setEditorTime(0);
+    setEditorDuration(isVideo ? 10 : 0);
+    setEditorFilter("Normal");
+    setEditorEffect("No effect");
+    setEditorCaption("");
+    setEditorMusic("");
+    setEditorMusicUrl("");
+    setEditorMusicCategory("For you");
+    setEditorMusicSearch("");
+    setEditorTextOverlay("");
+    setEditorTextStyle({ color: "#ffffff", font: "bold", align: "center", size: 20, outline: true, bg: false });
+    setEditorOverlays([]);
+    setEditorActiveOverlay(null);
+    setEditorHistory([]);
+    setEditorHistoryIndex(-1);
+    setEditorTool(null);
+    setEditorDrawMode(false);
+    setEditorDrawPathsRef.current = [];
+    setEditorAudioBlob(null);
+    setEditorRecording(false);
+    setEditorSaveSheet(false);
+    setEditorPublishOpen(false);
+    setEditorPublishData({
+      caption: "", hashtags: "", poll: "", prompt: "", taggedPeople: [], location: "",
+      audioName: "Original audio", aiLabel: false, audience: "everyone", coverTime: 0
+    });
+    setEditorShareOn([]);
+    setEditorOpen(true);
+    setCreateSheetOpen(false);
+    setNewPostModal(null);
+  };
+
+  const pushEditorHistory = (overlays) => {
+    setEditorHistory(prev => {
+      const next = prev.slice(0, editorHistoryIndex + 1);
+      next.push(JSON.parse(JSON.stringify(overlays)));
+      return next.slice(-30);
+    });
+    setEditorHistoryIndex(i => Math.min(i + 1, 29));
+  };
+
+  const undoEditor = () => {
+    if (editorHistoryIndex <= 0) return;
+    const idx = editorHistoryIndex - 1;
+    setEditorHistoryIndex(idx);
+    setEditorOverlays(JSON.parse(JSON.stringify(editorHistory[idx])));
+  };
+
+  const redoEditor = () => {
+    if (editorHistoryIndex >= editorHistory.length - 1) return;
+    const idx = editorHistoryIndex + 1;
+    setEditorHistoryIndex(idx);
+    setEditorOverlays(JSON.parse(JSON.stringify(editorHistory[idx])));
+  };
+
+  const addTextOverlay = (text) => {
+    if (!text.trim()) return;
+    const newLayer = {
+      id: "t_" + Date.now(),
+      type: "text",
+      text: text.trim(),
+      x: 50, y: 50, scale: 1, rotation: 0,
+      color: editorTextStyle.color,
+      font: editorTextStyle.font,
+      size: editorTextStyle.size,
+      align: editorTextStyle.align,
+      outline: editorTextStyle.outline,
+      bg: editorTextStyle.bg
+    };
+    const next = [...editorOverlays, newLayer];
+    setEditorOverlays(next);
+    setEditorActiveOverlay(newLayer.id);
+    pushEditorHistory(next);
+    setEditorTextOverlay("");
+    setEditorTool(null);
+  };
+
+  const addStickerOverlay = (emoji) => {
+    const newLayer = {
+      id: "s_" + Date.now(),
+      type: "sticker",
+      text: emoji,
+      x: 50, y: 50, scale: 1, rotation: 0,
+      size: 44
+    };
+    const next = [...editorOverlays, newLayer];
+    setEditorOverlays(next);
+    setEditorActiveOverlay(newLayer.id);
+    pushEditorHistory(next);
+  };
+
+  const addMentionOverlay = (u) => {
+    const newLayer = {
+      id: "m_" + Date.now(),
+      type: "mention",
+      text: "@" + (u.username || u.name || "user"),
+      userId: u.id,
+      x: 50, y: 60, scale: 1, rotation: 0,
+      color: "#ffffff", size: 18, bg: true
+    };
+    const next = [...editorOverlays, newLayer];
+    setEditorOverlays(next);
+    setEditorActiveOverlay(newLayer.id);
+    pushEditorHistory(next);
+    setEditorMentionOpen(false);
+    setEditorMentionQuery("");
+  };
+
+  const updateOverlay = (id, patch) => {
+    const next = editorOverlays.map(o => o.id === id ? { ...o, ...patch } : o);
+    setEditorOverlays(next);
+  };
+
+  const removeOverlay = (id) => {
+    const next = editorOverlays.filter(o => o.id !== id);
+    setEditorOverlays(next);
+    if (editorActiveOverlay === id) setEditorActiveOverlay(null);
+    pushEditorHistory(next);
+  };
+
+  const startDragOverlay = (e, layer) => {
+    e.stopPropagation();
+    setEditorActiveOverlay(layer.id);
+    const box = editorStageRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const startX = e.clientX || e.touches?.[0]?.clientX;
+    const startY = e.clientY || e.touches?.[0]?.clientY;
+    const orig = { x: layer.x, y: layer.y };
+
+    const move = (ev) => {
+      const cx = ev.clientX || ev.touches?.[0]?.clientX;
+      const cy = ev.clientY || ev.touches?.[0]?.clientY;
+      const dx = ((cx - startX) / box.width) * 100;
+      const dy = ((cy - startY) / box.height) * 100;
+      updateOverlay(layer.id, {
+        x: Math.max(5, Math.min(95, orig.x + dx)),
+        y: Math.max(5, Math.min(95, orig.y + dy))
+      });
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", up);
+      pushEditorHistory(editorOverlays);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    window.addEventListener("touchmove", move, { passive: false });
+    window.addEventListener("touchend", up);
+  };
+
+  // Music Picker
+  const pickMusic = (track) => {
+    setEditorMusic(track.title);
+    setEditorMusicUrl(track.url || "");
+    if (editorAudioRef.current) {
+      editorAudioRef.current.src = track.url || "";
+      editorAudioRef.current.volume = editorMusicVol / 100;
+      editorAudioRef.current.play().catch(() => {});
+    }
+    setEditorTool(null);
+  };
+
+  // Voiceover Recorder
+  const startVoiceover = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      editorChunksRef.current = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) editorChunksRef.current.push(e.data); };
+      rec.onstop = () => {
+        const blob = new Blob(editorChunksRef.current, { type: "audio/webm" });
+        setEditorAudioBlob(blob);
+        stream.getTracks().forEach(t => t.stop());
+      };
+      rec.start();
+      editorMediaRecorderRef.current = rec;
+      setEditorRecording(true);
+      if (editorVideoRef.current) editorVideoRef.current.play();
+    } catch (err) {
+      setMsg("Mic permission needed for voiceover.");
+    }
+  };
+
+  const stopVoiceover = () => {
+    if (editorMediaRecorderRef.current?.state === "recording") editorMediaRecorderRef.current.stop();
+    setEditorRecording(false);
+  };
+
+  // Canvas Drawing on preview
+  const handleDrawStart = (e) => {
+    if (!editorDrawMode) return;
+    const canvas = editorCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const pt = { x: (e.clientX || e.touches?.[0]?.clientX) - rect.left, y: (e.clientY || e.touches?.[0]?.clientY) - rect.top };
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = editorDrawColor;
+    ctx.lineWidth = editorDrawSize;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+    const path = { color: editorDrawColor, size: editorDrawSize, points: [pt] };
+    editorDrawPathsRef.current.push(path);
+
+    const move = (ev) => {
+      const r = canvas.getBoundingClientRect();
+      const p = { x: (ev.clientX || ev.touches?.[0]?.clientX) - r.left, y: (ev.clientY || ev.touches?.[0]?.clientY) - r.top };
+      path.points.push(p);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", up);
+      pushEditorHistory([...editorOverlays, { id: "draw_" + Date.now(), type: "draw", paths: JSON.parse(JSON.stringify(editorDrawPathsRef.current)) }]);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    window.addEventListener("touchmove", move, { passive: false });
+    window.addEventListener("touchend", up);
+  };
+
+  const clearDrawing = () => {
+    const canvas = editorCanvasRef.current;
+    if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    editorDrawPathsRef.current = [];
+  };
+
+  // Save to Camera Roll (Canvas + MediaRecorder -> webm download)
+  const saveToCameraRoll = async () => {
+    if (!editorVideoRef.current && !editorFile) return;
+    try {
+      if (editorMediaType === "image") {
+        const link = document.createElement("a");
+        link.href = editorUrl;
+        link.download = "love-junction-" + Date.now() + ".jpg";
+        link.click();
+        setOkMsg("Saved to camera roll!");
+        return;
+      }
+      // For video: use canvas captureStream + MediaRecorder
+      const video = editorVideoRef.current;
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 720;
+      canvas.height = video.videoHeight || 1280;
+      const ctx = canvas.getContext("2d");
+      const stream = canvas.captureStream(30);
+
+      // Audio mixing if video has audio
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        src.connect(dest);
+        dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+      } catch {}
+
+      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "love-junction-" + Date.now() + ".webm";
+        a.click();
+        setOkMsg("Saved to camera roll!");
+        setEditorSaveSheet(false);
+      };
+
+      // draw loop
+      let drawing = true;
+      const draw = () => {
+        if (!drawing) return;
+        ctx.filter = (VIDEO_FILTERS.find(f => f.name === editorFilter) || VIDEO_FILTERS[0]).css;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        requestAnimationFrame(draw);
+      };
+      video.currentTime = 0;
+      await video.play();
+      recorder.start();
+      draw();
+      setTimeout(() => {
+        drawing = false;
+        recorder.stop();
+        video.pause();
+      }, (video.duration || 10) * 1000);
+    } catch (e) {
+      setMsg("Save failed: " + e.message);
+    }
+  };
+
+  const saveDraft = () => {
+    try {
+      const draft = {
+        mode: editorMode, filter: editorFilter, effect: editorEffect,
+        caption: editorCaption, music: editorMusic, overlays: editorOverlays
+      };
+      localStorage.setItem("lj_editor_draft", JSON.stringify(draft));
+      setOkMsg("Draft saved!");
+      setEditorSaveSheet(false);
+    } catch { setMsg("Could not save draft."); }
+  };
+
+  // Publish from Editor (Story/Reel/Post)
+  const publishFromEditor = async () => {
+    if (!editorFile) return;
+    setUploadingPost(true); setMsg("");
+    const ext = editorFile.name.split(".").pop() || (editorMediaType === "video" ? "mp4" : "jpg");
+    const bucket = editorMode === "STORY" ? "stories" : (editorMode === "REELS" ? "reels" : "posts");
+    const path = user.id + "/" + editorMode.toLowerCase() + "-" + Date.now() + "." + ext;
+
+    const { error: upErr } = await supabase.storage.from(bucket).upload(path, editorFile);
+    if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
+    const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path);
+    const mediaUrl = pub.publicUrl;
+
+    let voiceUrl = null;
+    if (editorAudioBlob) {
+      const vPath = user.id + "/voice-" + Date.now() + ".webm";
+      const { error: vErr } = await supabase.storage.from("chat_images").upload(vPath, editorAudioBlob);
+      if (!vErr) {
+        const { data: vPub } = supabase.storage.from("chat_images").getPublicUrl(vPath);
+        voiceUrl = vPub.publicUrl;
+      }
+    }
+
+    const common = {
+      user_id: user.id,
+      audience: editorPublishData.audience || "everyone",
+      overlays_json: editorOverlays,
+      filter_name: editorFilter,
+      effect_name: editorEffect,
+      music_title: editorMusic || null,
+      music_url: editorMusicUrl || null,
+      voiceover_url: voiceUrl,
+      tagged_users: editorPublishData.taggedPeople || [],
+      ai_label: !!editorPublishData.aiLabel
+    };
+
+    if (editorMode === "STORY") {
+      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await supabase.from("stories").insert({
+        ...common,
+        media_url: mediaUrl,
+        media_type: editorMediaType,
+        caption: editorPublishData.caption || editorCaption,
+        expires_at: expires,
+        poll_json: editorPublishData.poll ? { question: editorPublishData.poll } : null
+      });
+      setUploadingPost(false); setEditorOpen(false);
+      setOkMsg("Story published!"); loadStories(); go("home");
+      return;
+    }
+
+    if (editorMode === "REELS") {
+      await supabase.from("reels").insert({
+        ...common,
+        video_url: mediaUrl,
+        caption: editorPublishData.caption || editorCaption || "New Reel",
+        views: 0,
+        cover_time: editorPublishData.coverTime || 0,
+        audio_name: editorPublishData.audioName || "Original audio",
+        prompt_text: editorPublishData.prompt || null,
+        poll_json: editorPublishData.poll ? { question: editorPublishData.poll } : null
+      });
+      setUploadingPost(false); setEditorOpen(false);
+      setOkMsg("Reel published!"); loadReels(); go("reels");
+      return;
+    }
+
+    // POST
+    const captionText = editorPublishData.caption || editorCaption || "";
+    const { data: inserted, error } = await supabase.from("posts").insert({
+      ...common,
+      caption: captionText,
+      image_url: mediaUrl,
+      location: editorPublishData.location || "",
+      post_type: editorMediaType,
+      views: 0
+    }).select("id").single();
+    setUploadingPost(false);
+    if (error) return setMsg(error.message);
+    if (inserted?.id) await savePostHashtags(inserted.id, captionText);
+    setEditorOpen(false);
+    setOkMsg("Post published!"); loadFeed(true); go("home");
+  };
+
+  // Legacy direct modal publish (for quick post/note)
+  const publishNewPostModal = async () => {
+    if (!newPostModal?.file) return;
+    setUploadingPost(true); setMsg(""); setOkMsg("");
+    const file = newPostModal.file;
+    const tab = newPostModal.tab || "POST";
+    const ext = file.name.split(".").pop() || (file.type.startsWith("video/") ? "mp4" : "jpg");
+
+    const bucket = tab === "STORY" ? "stories" : tab === "REELS" ? "reels" : "posts";
+    const path = user.id + "/" + tab.toLowerCase() + "-" + Date.now() + "." + ext;
+    const { error: upErr } = await supabase.storage.from(bucket).upload(path, file);
+    if (upErr) { setUploadingPost(false); return setMsg("Upload failed: " + upErr.message); }
+    const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path);
+
+    if (tab === "STORY") {
+      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await supabase.from("stories").insert({
+        user_id: user.id, media_url: pub.publicUrl,
+        media_type: file.type.startsWith("video/") ? "video" : "image",
+        caption: postCaption.trim(), expires_at: expires, audience: "everyone"
+      });
+      setOkMsg("Story uploaded!"); loadStories();
+    } else if (tab === "REELS") {
+      await supabase.from("reels").insert({
+        user_id: user.id, video_url: pub.publicUrl,
+        caption: postCaption.trim(), views: 0, audience: "everyone"
+      });
+      setOkMsg("Reel posted!"); loadReels();
+    } else {
+      const { data: inserted, error } = await supabase.from("posts").insert({
+        user_id: user.id, caption: postCaption.trim(), image_url: pub.publicUrl,
+        location: postLocation.trim(), post_type: file.type.startsWith("video/") ? "video" : "photo", views: 0, audience: "everyone"
+      }).select("id").single();
+      if (!error && inserted?.id) await savePostHashtags(inserted.id, postCaption);
+      setOkMsg("Post shared!"); loadFeed(true);
+    }
+    setUploadingPost(false); setNewPostModal(null); setPostCaption(""); setPostLocation("");
+  };
+
+  // Open publish screen from editor (Next)
+  const openEditorPublish = () => {
+    const existingCaption = editorCaption || editorTextOverlay || "";
+    setEditorPublishData(prev => ({
+      ...prev,
+      caption: existingCaption,
+      hashtags: extractHashtags(existingCaption).map(t => "#" + t).join(" "),
+      audioName: editorMusic || "Original audio",
+      coverTime: editorTime || 0
+    }));
+    setEditorPublishOpen(true);
+    setEditorTool(null);
+  };
+    /* ================= MAIN APP RENDER ================= */
+  const hideChrome = page === "reels" || page === "chat" || editorOpen;
 
   const bottomNavItems = [
     { key: "home", label: "Home", Icon: Home },
@@ -1406,133 +2282,9 @@ function App() {
     { key: "profile", label: "Profile", Icon: User },
   ];
 
-  // ================= DEEPSEEK STYLE AUTH SCREENS =================
-  if (!user) {
-    const TermsRow = () => (
-      <div className="auth-terms-row" onClick={() => setAgreedTerms(!agreedTerms)}>
-        <span className={`auth-terms-check ${agreedTerms ? "checked" : ""}`}>
-          {agreedTerms && <Check size={13} strokeWidth={3} />}
-        </span>
-        <span>
-          I confirm that I have read and agree to{" "}
-          <b onClick={(e) => { e.stopPropagation(); navigate("/terms"); }}>Terms of Use</b> and{" "}
-          <b onClick={(e) => { e.stopPropagation(); navigate("/privacy"); }}>Privacy Policy</b>
-        </span>
-      </div>
-    );
-
-    if (page === "privacy" || page === "terms") {
-      const isPriv = page === "privacy";
-      return (
-        <div className="auth-page" style={{ maxWidth: 680, margin: "0 auto" }}>
-          <div className="auth-topbar">
-            <button className="auth-back-btn" onClick={() => navigate("/auth")}><ArrowLeft size={20} /></button>
-          </div>
-          <h2 style={{ margin: "12px 0 6px" }}>{isPriv ? "Privacy Policy" : "Terms of Use"}</h2>
-          <div style={{ fontSize: 14, lineHeight: 1.7, color: "var(--text-2)" }}>
-            <p><b>Welcome to Love Junction.</b> Love Junction is an 18+ public social media platform. Your privacy and safety matter to us.</p>
-            <p>We collect account details (email, profile info) and user content (posts, reels, stories, messages) strictly to operate the platform safely.</p>
-            <p>{isPriv ? "We never sell your personal data. You can set your account private, block/report users, or permanently delete your account anytime from Privacy & Security." : "By using Love Junction you confirm you are 18+, agree not to post harmful or illegal content, and accept moderation/ban policies for violations."}</p>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="auth-page">
-        <div className="auth-topbar">
-          {authScreen !== "landing" && (
-            <button className="auth-back-btn" onClick={() => { setAuthScreen("landing"); setMsg(""); setOkMsg(""); }}>
-              <ArrowLeft size={20} />
-            </button>
-          )}
-        </div>
-
-        {authScreen === "landing" && (
-          <>
-            <div className="auth-center-hero">
-              <div className="auth-logo-box">
-                <Heart size={40} color="#e11d48" fill="#e11d48" />
-              </div>
-              <h1 className="auth-brand-title">love junction</h1>
-            </div>
-            <div className="auth-bottom-area">
-              {message}{okMessage}
-              <button className="auth-pill-btn" disabled={busy} onClick={handleGoogleLogin}>
-                <GoogleIcon /> Continue with Google
-              </button>
-              <button className="auth-pill-btn" onClick={() => { setAuthScreen("password"); setMsg(""); setOkMsg(""); }}>
-                <Lock size={18} /> Continue with Password
-              </button>
-              <button className="auth-pill-btn" onClick={() => { setAuthScreen("signup"); setMsg(""); setOkMsg(""); }}>
-                Sign up
-              </button>
-              <TermsRow />
-            </div>
-          </>
-        )}
-
-        {authScreen === "password" && (
-          <div className="auth-form-wrap">
-            <h2 className="auth-form-title">Log in with password</h2>
-            {message}{okMessage}
-            <input className="auth-input-box" type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <div className="auth-pass-wrap">
-              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
-                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
-            </div>
-            <span className="auth-forgot-link" onClick={async () => {
-              if (!email.trim()) return setMsg("Enter your email first.");
-              const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-              if (error) setMsg(error.message); else setOkMsg("Password reset link sent to email.");
-            }}>Forgot password?</span>
-            <button className="auth-blue-btn" disabled={busy} onClick={handleLogin}>
-              {busy ? "Logging in..." : "Log in"}
-            </button>
-            <div style={{ marginTop: 18 }}><TermsRow /></div>
-          </div>
-        )}
-
-        {authScreen === "signup" && (
-          <div className="auth-form-wrap">
-            <h2 className="auth-form-title">Sign up</h2>
-            {message}{okMessage}
-            <input className="auth-input-box" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <div className="auth-pass-wrap">
-              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
-                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
-            </div>
-            <div className="auth-pass-wrap">
-              <input className="auth-input-box" type={showPassword ? "text" : "password"} placeholder="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
-              <button type="button" className="auth-eye-btn" onClick={() => setShowPassword(!showPassword)}>
-                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
-            </div>
-            <div className="auth-code-row">
-              <input type="text" maxLength={6} placeholder="Code" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} />
-              <button type="button" className="auth-send-code" disabled={busy} onClick={sendSignupOtp}>
-                {otpSent ? "Resend code" : "Send code"}
-              </button>
-            </div>
-            <button className="auth-blue-btn" disabled={busy} onClick={otpSent ? verifyOtpAndFinish : sendSignupOtp}>
-              {busy ? "Please wait..." : "Sign up"}
-            </button>
-            <div style={{ marginTop: 18 }}><TermsRow /></div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const hideChrome = page === "reels" || page === "chat" || editorOpen;
-
   return (
     <div className="app">
-	      {!hideChrome && (
+      {!hideChrome && (
         <aside className="ig-sidebar">
           <div className="ig-logo" onClick={() => go("home")}>Love Junction</div>
           <button className="ig-side-item" onClick={() => go("home")}><Home size={22} /> Home</button>
@@ -1549,6 +2301,7 @@ function App() {
       )}
 
       <div className="ig-content">
+        {/* HOME TOPBAR */}
         {page === "home" && (
           <div className="ig-topbar">
             <div className="ig-logo" style={{ padding: 0 }} onClick={() => go("home")}>Love Junction</div>
@@ -1563,9 +2316,11 @@ function App() {
           </div>
         )}
 
+        {/* HOME FEED */}
         {page === "home" && (
           <main className="hero">
             {message}{okMessage}
+            {/* STORY TRAY */}
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "8px 4px 14px", borderBottom: "1px solid var(--border)", marginBottom: 12 }}>
               <div style={{ textAlign: "center", minWidth: 68 }}>
                 <label style={{ cursor: "pointer" }}>
@@ -1609,7 +2364,7 @@ function App() {
                     </button>
                     {openMenu === "post-" + p.id && (
                       <div style={{ position: "absolute", right: 10, top: 44, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 6, zIndex: 50, minWidth: 150 }}>
-                        <button onClick={() => { sharePostLink(p); setOpenMenu(null); }} style={menuBtnStyle}><Share2 size={16} /> Share</button>
+                        <button onClick={() => { openShareSheet({ type: "post", post: p }); setOpenMenu(null); }} style={menuBtnStyle}><Share2 size={16} /> Share</button>
                         <button onClick={() => { toggleSavePost(p.id); setOpenMenu(null); }} style={menuBtnStyle}><Bookmark size={16} /> Save</button>
                         {mine ? (
                           <button onClick={() => { deletePost(p.id); setOpenMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={16} /> Delete</button>
@@ -1642,8 +2397,8 @@ function App() {
                       <button onClick={() => openCommentsFor(p.id)} style={{ background: "transparent", border: "none", padding: 0 }}>
                         <MessageCircle size={22} color="var(--text)" />
                       </button>
-                      <button onClick={() => sharePostLink(p)} style={{ background: "transparent", border: "none", padding: 0 }}>
-                        <Share2 size={22} color="var(--text)" />
+                      <button onClick={() => openShareSheet({ type: "post", post: p })} style={{ background: "transparent", border: "none", padding: 0 }}>
+                        <Send size={22} color="var(--text)" />
                       </button>
                       <button onClick={() => toggleSavePost(p.id)} style={{ marginLeft: "auto", background: "transparent", border: "none", padding: 0 }}>
                         <Bookmark size={22} color="var(--text)" />
@@ -1655,22 +2410,9 @@ function App() {
                         <b>{p.profile?.username || "user"}</b> {p.caption}
                       </div>
                     )}
-                    {openComments === p.id && (
-                      <div style={{ marginTop: 8, textAlign: "left" }}>
-                        {(commentsMap[p.id] || []).map((c) => (
-                          <div key={c.id} style={{ padding: "4px 0", fontSize: 13 }}>
-                            <b>{c.profile?.username ? "@" + c.profile.username : (c.profile?.name || "User")}:</b> {c.body}
-                          </div>
-                        ))}
-                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                          <input type="text" placeholder="Add a comment..." value={commentText} onChange={(e) => setCommentText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addComment(p.id)} />
-                          <button className="start" style={{ padding: "6px 12px" }} onClick={() => addComment(p.id)}>Post</button>
-                        </div>
-                      </div>
-                    )}
-                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, color: "var(--muted-2)", fontSize: 11 }}>
-                      <span>{timeAgo(p.created_at)}</span>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><Play size={10} /> {formatViews(p.views || 0)} views</span>
+                    {/* यहाँ public feed में views नहीं दिखेंगे (Instagram नियम) */}
+                    <div style={{ textAlign: "left", color: "var(--muted-2)", fontSize: 11, marginTop: 6 }}>
+                      {timeAgo(p.created_at)}
                     </div>
                   </div>
                 </div>
@@ -1681,6 +2423,7 @@ function App() {
           </main>
         )}
 
+        {/* LIKES / NOTIFICATIONS + FOLLOW REQUESTS */}
         {page === "likes" && (
           <main className="hero" style={{ maxWidth: 600, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -1688,6 +2431,24 @@ function App() {
               <h2 style={{ margin: 0, fontSize: 18 }}>Notifications</h2>
             </div>
             {message}{okMessage}
+
+            {followRequests.length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Follow Requests ({followRequests.length})</h3>
+                {followRequests.map(req => (
+                  <div key={req.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                    <Avatar url={req.requester?.avatar_url} size={42} />
+                    <div style={{ flex: 1 }}>
+                      <b>@{req.requester?.username || req.requester?.name}</b>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{timeAgo(req.created_at)}</div>
+                    </div>
+                    <button className="start" style={{ padding: "6px 12px", fontSize: 12 }} onClick={() => acceptFollowRequest(req)}>Accept</button>
+                    <button className="ig-edit-btn" style={{ padding: "6px 12px", fontSize: 12 }} onClick={() => declineFollowRequest(req)}>Decline</button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {busy && <p>Loading...</p>}
             {!busy && notifs.length === 0 && <p style={{ color: "var(--muted)", textAlign: "center", padding: "18px 0" }}>No notifications yet.</p>}
             <div>
@@ -1722,12 +2483,13 @@ function App() {
           </main>
         )}
 
+        {/* REELS FULLSCREEN */}
         {page === "reels" && (
           <div style={{ position: "fixed", inset: 0, background: "#000", zIndex: 500 }}>
             <ReelsFullScreen
               reels={reels} user={user} me={me} reelLikes={reelLikes} reelLikedByMe={reelLikedByMe}
               savedReelIds={savedReelIds} following={following}
-              onLike={toggleReelLike} onSave={toggleSaveReel} onShare={shareReel} onComment={openReelComments}
+              onLike={toggleReelLike} onSave={toggleSaveReel} onShare={(r) => openShareSheet({ type: "reel", reel: r })} onComment={openReelComments}
               reelCommentsMap={reelCommentsMap}
               reelCommentText={reelCommentText} setReelCommentText={setReelCommentText} addReelComment={addReelComment}
               onFollow={followUser} onUnfollow={unfollowUser} onOpenProfile={openUserProfile}
@@ -1739,6 +2501,7 @@ function App() {
           </div>
         )}
 
+        {/* FULL IMAGE VIEWER */}
         {fullImage && (
           <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", background: "rgba(0,0,0,0.95)", zIndex: 3000, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={() => setFullImage(null)}>
             <button onClick={() => setFullImage(null)} style={{ position: "absolute", top: 16, right: 20, background: "transparent", border: "none", color: "#fff" }}>
@@ -1748,6 +2511,7 @@ function App() {
           </div>
         )}
 
+        {/* STORY VIEWER */}
         {viewingStory && (
           <StoryViewer
             viewingStory={viewingStory} user={user} storyStats={storyStats}
@@ -1757,7 +2521,7 @@ function App() {
             onClose={() => setViewingStory(null)} onDelete={deleteStory}
           />
         )}
-
+		        {/* DISCOVER / SEARCH */}
         {page === "discover" && (
           <main className="hero">
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -1808,6 +2572,7 @@ function App() {
           </main>
         )}
 
+        {/* MATCHES / CHAT LIST */}
         {page === "matches" && (
           <main className="hero" style={{ maxWidth: 600, paddingTop: 8, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
@@ -1820,6 +2585,7 @@ function App() {
             <input type="text" placeholder="Search messages" style={{ marginBottom: 14 }} />
             {message}{okMessage}
 
+            {/* NOTES */}
             <div style={{ display: "flex", gap: 14, overflowX: "auto", padding: "4px 0 14px" }}>
               <div style={{ textAlign: "center", minWidth: 74 }}>
                 <div onClick={() => { setNoteDraft(me.note_text || ""); setNoteModalOpen(true); }} style={{ cursor: "pointer" }}>
@@ -1840,6 +2606,30 @@ function App() {
                 </div>
               ))}
             </div>
+
+            {/* CHAT REQUESTS */}
+            {chatRequests.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <h4 style={{ margin: "0 0 8px" }}>Message Requests ({chatRequests.length})</h4>
+                {chatRequests.map((r) => (
+                  <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                    <Avatar url={r.avatar_url} size={46} />
+                    <div style={{ flex: 1 }}>
+                      <b>{r.username || r.name}</b>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>Wants to message you</div>
+                    </div>
+                    <button className="start" style={{ padding: "5px 12px", fontSize: 12 }} onClick={async () => {
+                      await supabase.from("messages").update({ is_request: false }).eq("sender", r.id).eq("receiver", user.id);
+                      loadMatches();
+                    }}>Accept</button>
+                    <button className="ig-edit-btn" style={{ padding: "5px 12px", fontSize: 12 }} onClick={async () => {
+                      await supabase.from("messages").delete().eq("sender", r.id).eq("receiver", user.id);
+                      loadMatches();
+                    }}>Ignore</button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Messages</h3>
@@ -1891,28 +2681,58 @@ function App() {
           </main>
         )}
 
+        {/* CHAT SCREEN */}
         {page === "chat" && chatWith && (
           <main style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 600, display: "flex", flexDirection: "column" }}>
+            {/* Chat Header */}
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
               <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", color: "var(--text)" }}><ArrowLeft size={24} /></button>
               <Avatar url={chatWith.avatar_url} size={38} ring onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
-              <div style={{ textAlign: "left" }}>
+              <div style={{ textAlign: "left", flex: 1 }}>
                 <b style={{ fontSize: 15 }}>{chatWith.username || chatWith.name || "chat"}</b>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>
                   {typing ? <span style={{ color: "var(--blue)" }}>typing...</span> : (onlineIds.includes(chatWith.id) ? "Active now" : "Offline")}
                 </div>
               </div>
-              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "var(--text)" }}>
+              <button onClick={() => setShowDisappearMenu(!showDisappearMenu)} title="Disappearing timer" style={{ background: "transparent", border: "none", color: "var(--text)" }}>
+                <Clock size={20} />
+              </button>
+              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ background: "transparent", border: "none", color: "var(--text)" }}>
                 <MoreHorizontal size={22} />
               </button>
               {openMenu === "chat" && (
                 <div style={{ position: "absolute", right: 14, top: 54, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 6, zIndex: 700 }}>
+                  <button onClick={() => { updateChatSetting({ locked: true, pin_hash: "1234" }); setOkMsg("Chat locked (PIN: 1234 demo)"); setOpenMenu(null); }} style={menuBtnStyle}><Lock size={16} /> Lock Chat</button>
                   <button onClick={() => { reportUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Flag size={16} /> Report</button>
                   <button onClick={() => { blockUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Ban size={16} /> Block</button>
                 </div>
               )}
             </div>
+
+            {/* Disappearing Timer Sheet */}
+            {showDisappearMenu && (
+              <div style={{ position: "absolute", right: 14, top: 54, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 8, zIndex: 750, minWidth: 180 }}>
+                <b style={{ fontSize: 12, padding: "4px 8px", display: "block", color: "var(--muted)" }}>Disappearing messages</b>
+                {[{ label: "Off", v: 0 }, { label: "10 seconds", v: 10 }, { label: "1 day", v: 86400 }, { label: "1 week", v: 604800 }].map(opt => (
+                  <button key={opt.v} onClick={() => { updateChatSetting({ disappear_seconds: opt.v }); setShowDisappearMenu(false); }}
+                    style={{ ...menuBtnStyle, fontWeight: chatSettings.disappear_seconds === opt.v ? 700 : 400 }}>
+                    {opt.label} {chatSettings.disappear_seconds === opt.v ? "✓" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Pinned Message Banner */}
+            {pinnedMsg && (
+              <div style={{ padding: "6px 14px", background: "var(--btn-gray)", fontSize: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                <Pin size={14} /> <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pinnedMsg.body}</span>
+                <button onClick={async () => { await supabase.from("messages").update({ pinned: false }).eq("id", pinnedMsg.id); loadChat(chatWith.id); }} style={{ background: "transparent", border: "none", color: "var(--muted)" }}><X size={14} /></button>
+              </div>
+            )}
+
             {message && <div style={{ padding: "6px 14px" }}>{message}</div>}
+
+            {/* Chat Messages */}
             <div style={{ flex: 1, overflowY: "auto", padding: "16px 14px", background: "var(--bg)" }}>
               <div style={{ textAlign: "center", marginBottom: 18 }}>
                 <Avatar url={chatWith.avatar_url} size={84} onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
@@ -1929,37 +2749,80 @@ function App() {
                   )}
                 </div>
               </div>
+
               {chatMsgs.map((m) => {
                 const isMine = m.sender === user.id;
                 const isRead = readMsgIds.includes(m.id);
+                const isDeleted = m.deleted_for_all;
+                const replySrc = m.reply_to_id ? chatMsgs.find(x => x.id === m.reply_to_id) : null;
                 return (
-                  <div key={m.id} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start", margin: "6px 0" }}>
-                    {m.image_url ? (
-                      <div style={{ textAlign: isMine ? "right" : "left", maxWidth: "72%" }}>
-                        <img src={m.image_url} alt="chat" onClick={() => setFullImage(m.image_url)} style={{ width: "100%", borderRadius: 14, cursor: "pointer" }} />
-                        <div style={{ fontSize: 10, color: "var(--muted-2)" }}>{timeAgo(m.created_at)}</div>
-                      </div>
-                    ) : (
-                      <div style={{ maxWidth: "78%", textAlign: "left" }}>
+                  <div key={m.id} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start", margin: "6px 0" }}
+                    onDoubleClick={() => setMsgMenu(m)}>
+                    <div style={{ maxWidth: "78%", textAlign: "left" }}>
+                      {replySrc && !isDeleted && (
+                        <div style={{ background: "var(--btn-gray)", borderRadius: 8, padding: "4px 8px", fontSize: 11, marginBottom: 2, borderLeft: "3px solid var(--blue)" }}>
+                          <b>Reply:</b> {replySrc.body?.slice(0, 50)}
+                        </div>
+                      )}
+                      {isDeleted ? (
+                        <span style={{ display: "inline-block", background: "var(--btn-gray)", color: "var(--muted)", padding: "8px 12px", borderRadius: 18, fontSize: 13, fontStyle: "italic" }}>
+                          This message was deleted
+                        </span>
+                      ) : m.image_url ? (
+                        <div style={{ position: "relative" }}>
+                          {m.view_once && !viewOnceRevealed[m.id] ? (
+                            <button className="ig-edit-btn" onClick={async () => {
+                              setViewOnceRevealed(prev => ({ ...prev, [m.id]: true }));
+                              await supabase.from("messages").update({ viewed: true }).eq("id", m.id);
+                            }}>👁️ View Once Photo (Tap)</button>
+                          ) : (
+                            <img src={m.image_url} alt="chat" onClick={() => setFullImage(m.image_url)} style={{ width: "100%", borderRadius: 14, cursor: "pointer", opacity: m.view_once ? 0.9 : 1 }} />
+                          )}
+                          {m.view_once && <div style={{ fontSize: 10, color: "var(--muted-2)" }}>View once</div>}
+                        </div>
+                      ) : (
                         <span style={{ display: "inline-block", background: isMine ? "var(--blue)" : "var(--btn-gray)", color: isMine ? "#fff" : "var(--text)", padding: "9px 13px", borderRadius: 18, fontSize: 15 }}>
                           {m.body}
                         </span>
+                      )}
+
+                      {/* Reactions */}
+                      {m.reactions && Object.values(m.reactions).length > 0 && (
+                        <div style={{ fontSize: 14, marginTop: 2 }}>
+                          {Object.values(m.reactions).map((r, i) => <span key={i}>{r} </span>)}
+                        </div>
+                      )}
+
+                      {!isDeleted && (
                         <div style={{ fontSize: 10, color: "var(--muted-2)", marginTop: 2, display: "flex", alignItems: "center", gap: 4, justifyContent: isMine ? "flex-end" : "flex-start" }}>
                           <span>{timeAgo(m.created_at)}</span>
-                          {isMine && (isRead ? <CheckCheck size={14} color="var(--blue)" /> : <Check size={14} color="var(--muted)" />)}
+                          {isMine && userSettings.show_read_receipts && (isRead ? <CheckCheck size={14} color="var(--blue)" /> : <Check size={14} color="var(--muted)" />)}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
               <div ref={endRef} />
             </div>
+
+            {/* Reply Preview */}
+            {replyTarget && (
+              <div style={{ padding: "6px 14px", background: "var(--btn-gray)", display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><b>Replying:</b> {replyTarget.body}</span>
+                <button onClick={() => setReplyTarget(null)} style={{ background: "transparent", border: "none", color: "var(--text)" }}><X size={14} /></button>
+              </div>
+            )}
+
+            {/* Input Bar */}
             <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid var(--border)" }}>
               <label style={{ cursor: "pointer", display: "flex", alignItems: "center", color: "var(--text)" }}>
                 <Camera size={24} />
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
+                <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
               </label>
+              <button onClick={() => setViewOnceMode(!viewOnceMode)} title="View once" style={{ background: viewOnceMode ? "var(--blue)" : "transparent", border: "none", color: viewOnceMode ? "#fff" : "var(--text)", borderRadius: 8, padding: "4px 8px", fontSize: 11 }}>
+                👁️
+              </button>
               {chatImage && <button className="start" style={{ padding: "4px 10px" }} onClick={sendImage} disabled={chatUploading}>{chatUploading ? "..." : "Send"}</button>}
               <div style={{ flex: 1, display: "flex", alignItems: "center", background: "var(--btn-gray)", borderRadius: 22, padding: "4px 12px" }}>
                 <input type="text" placeholder="Message..." value={chatText}
@@ -1972,6 +2835,81 @@ function App() {
           </main>
         )}
 
+        {/* MESSAGE LONG-PRESS MENU + DELETE CONFIRM MODAL + LOCK PIN MODAL */}
+        {msgMenu && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 3200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setMsgMenu(null)}>
+            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 14, width: "100%", maxWidth: 300 }} onClick={e => e.stopPropagation()}>
+              {/* Reaction bar */}
+              <div style={{ display: "flex", gap: 8, justifyContent: "space-between", marginBottom: 12, fontSize: 22 }}>
+                {["❤️", "🔥", "👍", "👎", "🥰", "👏", "😂"].map(emoji => (
+                  <button key={emoji} onClick={() => reactToMessage(msgMenu, emoji)} style={{ background: "transparent", border: "none", fontSize: 22 }}>{emoji}</button>
+                ))}
+              </div>
+              <button onClick={() => { setReplyTarget(msgMenu); setMsgMenu(null); }} style={menuBtnStyle}><ArrowLeft size={16} /> Reply</button>
+              <button onClick={() => copyMessage(msgMenu)} style={menuBtnStyle}><Copy size={16} /> Copy</button>
+              <button onClick={() => pinMessage(msgMenu)} style={menuBtnStyle}><Pin size={16} /> Pin</button>
+              <button onClick={() => { setMsgDeleteConfirm(msgMenu); setMsgMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={16} /> Delete</button>
+            </div>
+          </div>
+        )}
+
+        {msgDeleteConfirm && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 3300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setMsgDeleteConfirm(null)}>
+            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 340 }} onClick={e => e.stopPropagation()}>
+              <h3 style={{ margin: "0 0 8px" }}>Delete message</h3>
+              <p style={{ fontSize: 14, color: "var(--muted)" }}>Are you sure you want to delete this message?</p>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, margin: "12px 0" }}>
+                <input type="checkbox" id="delForAll" />
+                Also delete for {chatWith?.username || chatWith?.name || "them"}
+              </label>
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button onClick={() => setMsgDeleteConfirm(null)} style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 600 }}>Cancel</button>
+                <button onClick={() => deleteMessageConfirm(document.getElementById("delForAll")?.checked)} style={{ background: "transparent", border: "none", color: "var(--red)", fontWeight: 600 }}>Delete</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {chatLockPrompt && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 3400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setChatLockPrompt(null)}>
+            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 320 }} onClick={e => e.stopPropagation()}>
+              <h3>Locked Chat</h3>
+              <p style={{ fontSize: 13, color: "var(--muted)" }}>Enter 4-digit PIN to unlock</p>
+              <input type="password" maxLength={4} value={pinEntry} onChange={e => setPinEntry(e.target.value)} style={{ textAlign: "center", letterSpacing: 8, fontSize: 20, marginBottom: 10 }} />
+              <button className="start" style={{ width: "100%" }} onClick={verifyChatPin}>Unlock</button>
+            </div>
+          </div>
+        )}
+
+        {/* SHARE BOTTOM SHEET */}
+        {shareSheetData && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2500, display: "flex", alignItems: "flex-end" }} onClick={() => setShareSheetData(null)}>
+            <div style={{ background: "var(--surface)", color: "var(--text)", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 16px 24px", maxHeight: "70vh", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
+              <div style={{ width: 40, height: 4, background: "var(--muted-2)", borderRadius: 2, margin: "0 auto 12px" }} />
+              <input type="text" placeholder="Search..." style={{ marginBottom: 12 }} />
+              <div style={{ display: "flex", gap: 12, overflowX: "auto", marginBottom: 14 }}>
+                {shareTargets.map(u => (
+                  <div key={u.id} style={{ textAlign: "center", minWidth: 70, cursor: "pointer" }}
+                    onClick={() => shareSheetData.type === "reel" ? sendReelToUser(shareSheetData.reel, u) : sendPostToUser(shareSheetData.post, u)}>
+                    <Avatar url={u.avatar_url} size={58} />
+                    <div style={{ fontSize: 11, marginTop: 3 }}>{u.username || u.name}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 14, justifyContent: "space-between", paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                <button className="ig-edit-btn" style={{ flexDirection: "column", padding: 10 }} onClick={() => {
+                  const url = shareSheetData.type === "reel" ? shareSheetData.reel.video_url : window.location.origin + "/post/" + shareSheetData.post.id;
+                  navigator.clipboard?.writeText(url); setOkMsg("Link copied!"); setShareSheetData(null);
+                }}><Copy size={18} /> Copy link</button>
+                <button className="ig-edit-btn" style={{ flexDirection: "column", padding: 10 }} onClick={() => {
+                  const url = shareSheetData.type === "reel" ? shareSheetData.reel.video_url : window.location.origin + "/post/" + shareSheetData.post.id;
+                  window.open(`https://wa.me/?text=${encodeURIComponent(url)}`, "_blank"); setShareSheetData(null);
+                }}><Send size={18} /> WhatsApp</button>
+              </div>
+            </div>
+          </div>
+        )}
+		        {/* PROFILE (MY PROFILE) */}
         {page === "profile" && (
           <main className="hero" style={{ maxWidth: 935, position: "relative" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -2063,6 +3001,7 @@ function App() {
               <button className={profileTab === "saved" ? "active" : ""} onClick={() => setProfileTab("saved")}><Bookmark size={22} /></button>
             </div>
 
+            {/* MY PROFILE GRID (Views ONLY here) */}
             {profileTab === "grid" && (
               myPosts.length === 0 ? (
                 <div className="ig-empty">
@@ -2101,6 +3040,7 @@ function App() {
               )
             )}
 
+            {/* MY REELS */}
             {profileTab === "reels" && (
               myReels.length === 0 ? (
                 <div className="ig-empty"><h3>No Reels yet</h3><button className="ig-create-btn" onClick={() => setCreateSheetOpen(true)}>Create Reel</button></div>
@@ -2126,6 +3066,7 @@ function App() {
               )
             )}
 
+            {/* SAVED */}
             {profileTab === "saved" && (
               <div style={{ textAlign: "left" }}>
                 <h4 style={{ margin: "0 0 8px" }}>Saved Posts ({savedPosts.length})</h4>
@@ -2153,6 +3094,7 @@ function App() {
           </main>
         )}
 
+        {/* OTHER USER PROFILE (Instagram Private Lock + Follow Request) */}
         {page === "userprofile" && (
           <main className="hero" style={{ maxWidth: 935, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
@@ -2183,11 +3125,14 @@ function App() {
                 {viewProfile.id !== user.id && (
                   <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
                     {!following.includes(viewProfile.id) ? (
-                      <button className="start" style={{ flex: 1 }} onClick={async () => {
-                        await followUser(viewProfile.id);
-                        setViewProfileFollowers([...viewProfileFollowers, user.id]);
-                        if (viewProfilePrivateLocked) loadOtherProfile(viewProfile.id);
-                      }}>Follow</button>
+                      viewProfileRequested ? (
+                        <button className="ig-edit-btn" style={{ flex: 1 }} disabled>Requested</button>
+                      ) : (
+                        <button className="start" style={{ flex: 1 }} onClick={async () => {
+                          await followUser(viewProfile.id);
+                          loadOtherProfile(viewProfile.id);
+                        }}>Follow</button>
+                      )
                     ) : (
                       <button className="ig-edit-btn" style={{ flex: 1 }} onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Following</button>
                     )}
@@ -2196,11 +3141,11 @@ function App() {
                 )}
 
                 {viewProfilePrivateLocked ? (
-                  <div style={{ textAlign: "center", padding: "40px 16px" }}>
-                    <div style={{ width: 84, height: 84, borderRadius: "50%", border: "2px solid var(--text)", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
-                      <Lock size={36} color="var(--text)" />
+                  <div style={{ textAlign: "center", padding: "50px 16px" }}>
+                    <div style={{ width: 96, height: 96, borderRadius: "50%", border: "2px solid var(--text)", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 18 }}>
+                      <Lock size={42} color="var(--text)" />
                     </div>
-                    <h2 style={{ margin: "0 0 8px", fontSize: 22 }}>This profile is private</h2>
+                    <h2 style={{ margin: "0 0 8px", fontSize: 24 }}>This profile is private</h2>
                     <p style={{ color: "var(--muted)", fontSize: 14 }}>Follow this account to see their photos, reels and stories.</p>
                   </div>
                 ) : (
@@ -2214,9 +3159,7 @@ function App() {
                         ) : (
                           <div style={{ padding: 8, fontSize: 12 }}>{p.caption || "Post"}</div>
                         )}
-                        <span style={{ position: "absolute", bottom: 6, left: 6, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8 }}>
-                          <Play size={10} fill="#fff" color="#fff" /> {formatViews(p.views || 0)}
-                        </span>
+                        {/* यहाँ public/दूसरे की profile में views नहीं दिखेंगे */}
                       </div>
                     ))}
                   </div>
@@ -2226,6 +3169,7 @@ function App() {
           </main>
         )}
 
+        {/* POST VIEW */}
         {page === "postview" && (
           <main className="hero" style={{ maxWidth: 600, textAlign: "left" }}>
             <button onClick={() => navigate(-1)} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
@@ -2241,7 +3185,7 @@ function App() {
                   </button>
                   {openMenu === "vpost" && (
                     <div style={{ position: "absolute", right: 12, top: 44, background: "var(--surface)", borderRadius: 10, padding: 6, zIndex: 50 }}>
-                      <button onClick={() => { sharePostLink(viewPost); setOpenMenu(null); }} style={menuBtnStyle}><Share2 size={15} /> Share</button>
+                      <button onClick={() => { openShareSheet({ type: "post", post: viewPost }); setOpenMenu(null); }} style={menuBtnStyle}><Send size={15} /> Share</button>
                       {viewPost.user_id === user.id && (
                         <button onClick={() => { deletePost(viewPost.id); setOpenMenu(null); navigate(-1); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={15} /> Delete</button>
                       )}
@@ -2258,7 +3202,7 @@ function App() {
                   {viewPost.location && <div style={{ fontSize: 12, color: "var(--muted)" }}>📍 {viewPost.location}</div>}
                   <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center", fontSize: 13, color: "var(--muted)" }}>
                     <span>❤️ {postLikes[viewPost.id] || 0} likes</span>
-                    <span>▶ {formatViews(viewPost.views || 0)} views</span>
+                    {/* Public Post View में views नहीं दिखेंगे */}
                     <span>{timeAgo(viewPost.created_at)}</span>
                   </div>
                 </div>
@@ -2266,8 +3210,7 @@ function App() {
             )}
           </main>
         )}
-
-        {/* SETTINGS AND ACTIVITY (Theme Light/Dark/System + Sabhi Links Working + Privacy Policy Upar) */}
+		        {/* SETTINGS AND ACTIVITY (Working Theme + Sabhi Links) */}
         {page === "settings" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -2279,7 +3222,7 @@ function App() {
             {message}{okMessage}
             <input type="text" placeholder="Search settings" style={{ marginBottom: 16 }} />
 
-            {/* Theme Section (Light / Dark / System) */}
+            {/* THEME SECTION */}
             <div className="post" style={{ marginBottom: 16 }}>
               <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>Theme</h3>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
@@ -2375,7 +3318,7 @@ function App() {
           </main>
         )}
 
-        {/* PRIVACY & SECURITY (People Section + Delete Account Permanent) */}
+        {/* PRIVACY & SECURITY (People + Close Friends + Delete Account) */}
         {page === "privacy_security" && (
           <main className="hero" style={{ maxWidth: 650, textAlign: "left" }}>
             <button onClick={() => navigate("/settings")} style={backBtnStyle}><ArrowLeft size={22} /> Back</button>
@@ -2404,15 +3347,49 @@ function App() {
                 </div>
                 <input type="checkbox" checked={twoFactorAuth} onChange={(e) => { setTwoFactorAuth(e.target.checked); setOkMsg(e.target.checked ? "2FA enabled." : "2FA disabled."); }} style={{ width: 20, height: 20 }} />
               </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <b style={{ fontSize: 14 }}>Read Receipts (Seen)</b>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>Show blue ticks when you read messages</div>
+                </div>
+                <input type="checkbox" checked={userSettings.show_read_receipts} onChange={async (e) => {
+                  const val = e.target.checked;
+                  setUserSettings(s => ({ ...s, show_read_receipts: val }));
+                  await supabase.from("user_settings").upsert({ user_id: user.id, show_read_receipts: val }, { onConflict: "user_id" });
+                }} style={{ width: 20, height: 20 }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <b style={{ fontSize: 14 }}>Typing Status</b>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>Let others see when you're typing</div>
+                </div>
+                <input type="checkbox" checked={userSettings.send_typing} onChange={async (e) => {
+                  const val = e.target.checked;
+                  setUserSettings(s => ({ ...s, send_typing: val }));
+                  await supabase.from("user_settings").upsert({ user_id: user.id, send_typing: val }, { onConflict: "user_id" });
+                }} style={{ width: 20, height: 20 }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0" }}>
+                <div>
+                  <b style={{ fontSize: 14 }}>Hide Notification Text</b>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>Show only "New message" in notifications</div>
+                </div>
+                <input type="checkbox" checked={userSettings.hide_notif_text} onChange={async (e) => {
+                  const val = e.target.checked;
+                  setUserSettings(s => ({ ...s, hide_notif_text: val }));
+                  await supabase.from("user_settings").upsert({ user_id: user.id, hide_notif_text: val }, { onConflict: "user_id" });
+                }} style={{ width: 20, height: 20 }} />
+              </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                 <button className="ig-edit-btn" onClick={async () => {
-                  const { error } = await supabase.auth.resetPasswordForEmail(user.email);
+                  const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo: window.location.origin + "/reset-password" });
                   if (error) setMsg(error.message); else setOkMsg("Password reset link sent to your email.");
                 }}><Key size={15} /> Change Password</button>
                 <button className="ig-edit-btn" onClick={handleLogout}><LogOut size={15} /> Log Out</button>
               </div>
             </div>
 
+            {/* PEOPLE SECTION */}
             <div className="post" style={{ marginBottom: 12 }}>
               <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>People</h3>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
@@ -2430,13 +3407,22 @@ function App() {
                   </div>
                 ))
               )}
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setOkMsg("Muted Accounts — coming soon")}>
-                  <VolumeX size={16} /> Muted Accounts
-                </button>
-                <button className="ig-edit-btn" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setOkMsg("Close Friends — coming soon")}>
-                  <Heart size={16} /> Close Friends
-                </button>
+
+              {/* CLOSE FRIENDS MANAGER */}
+              <div style={{ fontWeight: 600, fontSize: 14, marginTop: 14, marginBottom: 8 }}>Close Friends ({closeFriends.length})</div>
+              <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Only Close Friends can see stories shared with them.</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {followers.length === 0 && <span style={{ fontSize: 12, color: "var(--muted)" }}>No followers yet.</span>}
+                {followers.slice(0, 20).map(fid => (
+                  <div key={fid} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <Avatar url={null} size={32} />
+                    <span style={{ flex: 1, fontSize: 13 }}>{fid.slice(0, 8)}...</span>
+                    <button className="ig-edit-btn" style={{ padding: "4px 10px", fontSize: 11 }}
+                      onClick={() => toggleCloseFriend(fid)}>
+                      {closeFriends.includes(fid) ? "Remove" : "Add"}
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -2514,7 +3500,6 @@ function App() {
               <p><b>Welcome to Love Junction.</b> Your privacy matters to us. This Privacy Policy explains what information we collect, how we use it, and the choices you have when using Love Junction (an 18+ public social media platform). By using Love Junction, you agree to this policy.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Information We Collect</h3>
-              <p>We collect information you provide directly, including:</p>
               <ul style={{ paddingLeft: 18 }}>
                 <li>Account details: name, email address, date of birth (for 18+ verification), password.</li>
                 <li>Profile information: username, display name, city, bio, gender, profile photo.</li>
@@ -2523,7 +3508,6 @@ function App() {
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>2. How We Use Your Information</h3>
-              <p>We use your information to:</p>
               <ul style={{ paddingLeft: 18 }}>
                 <li>Create and manage your account and verify that you are 18 or older.</li>
                 <li>Show your profile, posts, reels, and stories to other users according to your privacy settings.</li>
@@ -2533,10 +3517,10 @@ function App() {
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>3. Sharing of Information</h3>
-              <p>We never sell your personal data. Your information may be visible to other users as per your profile settings (Public or Private). When you set your account to Private, only approved followers can see your posts, reels, and stories.</p>
+              <p>We never sell your personal data. Your information may be visible to other users as per your profile settings (Public or Private).</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Data Security & Storage</h3>
-              <p>Your data is stored securely on <b>Supabase</b> with Row Level Security (RLS) enabled on every table. Passwords are encrypted, and access is strictly limited to authorised operations.</p>
+              <p>Your data is stored securely on <b>Supabase</b> with Row Level Security (RLS) enabled on every table.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Your Rights & Choices</h3>
               <ul style={{ paddingLeft: 18 }}>
@@ -2547,7 +3531,7 @@ function App() {
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>6. Children's Privacy (18+ Only)</h3>
-              <p>Love Junction is strictly for users aged 18 and above. We do not knowingly collect information from anyone under 18. If we discover an underage account, it will be suspended immediately.</p>
+              <p>Love Junction is strictly for users aged 18 and above. Underage accounts will be suspended immediately.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>7. Contact Us</h3>
               <p>If you have any questions about this Privacy Policy or your data, please contact the Love Junction team through the Report feature or the Support section in the app.</p>
@@ -2568,7 +3552,7 @@ function App() {
               <p><b>Welcome to Love Junction.</b> These Terms of Use govern your access to and use of our public social media platform. By creating an account or using Love Junction, you agree to these Terms.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>1. Eligibility (18+ Only)</h3>
-              <p>Love Junction is strictly for users aged 18 and above. By registering, you confirm that you are at least 18 years old. Accounts found to belong to minors will be removed immediately without notice.</p>
+              <p>Love Junction is strictly for users aged 18 and above. Accounts found to belong to minors will be removed immediately without notice.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>2. Account Responsibilities</h3>
               <ul style={{ paddingLeft: 18 }}>
@@ -2583,12 +3567,11 @@ function App() {
                 <li>Harassment, bullying, threats, or hate speech.</li>
                 <li>Explicit, obscene, or violent content.</li>
                 <li>Spam, scams, fraudulent links, or phishing.</li>
-                <li>Content that violates the privacy or rights of others.</li>
                 <li>Impersonating other users or public figures.</li>
               </ul>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>4. Content Ownership & License</h3>
-              <p>You own the content you post (photos, videos, captions, reels, stories). By posting, you grant Love Junction a non-exclusive, worldwide, royalty-free license to display your content on the platform. You may delete your content at any time.</p>
+              <p>You own the content you post. By posting, you grant Love Junction a non-exclusive, worldwide, royalty-free license to display your content on the platform. You may delete your content at any time.</p>
 
               <h3 style={{ fontSize: 16, marginTop: 18 }}>5. Termination / Ban Policy</h3>
               <p>We may suspend or permanently ban accounts that repeatedly violate these Terms, engage in harmful behavior, or compromise the safety of other users.</p>
@@ -2672,7 +3655,8 @@ function App() {
           </main>
         )}
       </div>
-	        {followListOpen && (
+	        {/* ================= FOLLOW LIST MODAL ================= */}
+      {followListOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2500, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setFollowListOpen(null)}>
           <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, maxWidth: 400, width: "100%", maxHeight: "80vh", overflowY: "auto", padding: 16 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
@@ -2693,6 +3677,7 @@ function App() {
         </div>
       )}
 
+      {/* ================= CREATE BOTTOM SHEET ================= */}
       {createSheetOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2200, display: "flex", alignItems: "flex-end" }} onClick={() => setCreateSheetOpen(false)}>
           <div style={{ background: "var(--surface)", color: "var(--text)", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 18px 24px", textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
@@ -2720,6 +3705,7 @@ function App() {
         </div>
       )}
 
+      {/* ================= NOTE MODAL ================= */}
       {noteModalOpen && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setNoteModalOpen(false)}>
           <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
@@ -2731,204 +3717,406 @@ function App() {
         </div>
       )}
 
-      {newPostModal && (
-        <div style={{ position: "fixed", inset: 0, background: "#000", color: "#fff", zIndex: 2100, display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
-            <button onClick={() => setNewPostModal(null)} style={{ background: "transparent", border: "none", color: "#fff" }}><X size={24} /></button>
-            <b style={{ fontSize: 16 }}>New {newPostModal.tab?.toLowerCase()}</b>
-            <button className="start" onClick={publishNewPostModal} disabled={uploadingPost}>{uploadingPost ? "Posting..." : "Share"}</button>
-          </div>
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", padding: 12 }}>
-            {newPostModal.previewUrl && (
-              newPostModal.file?.type?.startsWith("video/") ? (
-                <video src={newPostModal.previewUrl} controls autoPlay style={{ maxWidth: "100%", maxHeight: "55vh" }} />
-              ) : (
-                <img src={newPostModal.previewUrl} alt="preview" style={{ maxWidth: "100%", maxHeight: "55vh", objectFit: "contain" }} />
-              )
-            )}
-          </div>
-          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: "16px 16px 0 0", padding: 16 }}>
-            <input type="text" placeholder="Write a caption... Use #hashtags" value={postCaption} onChange={(e) => setPostCaption(e.target.value)} style={{ marginBottom: 8 }} />
-            <input type="text" placeholder="Add location (optional)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} />
-          </div>
-        </div>
-      )}
-
+      {/* ================= INSTAGRAM-STYLE FULL EDITOR ================= */}
       {editorOpen && (
         <div className="editor-dark">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
-            <button onClick={() => { setEditorOpen(false); setEditorFile(null); }} style={{ background: "rgba(255,255,255,0.14)", border: "none", color: "#fff", borderRadius: "50%", width: 36, height: 36 }}><ChevronDown size={22} /></button>
-            <span className="editor-pill">Try Edits</span>
-            <button onClick={publishFromEditor} disabled={uploadingPost} style={{ background: "#3b82f6", border: "none", color: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <ArrowLeft size={20} style={{ transform: "rotate(180deg)" }} />
+          {/* Top bar */}
+          <div className="editor-topbar">
+            <button className="editor-circle-btn" onClick={() => { if (editorMode === "REELS" && editorPublishOpen) { setEditorPublishOpen(false); return; } setEditorOpen(false); setEditorFile(null); }}>
+              {editorPublishOpen ? <ArrowLeft size={20} /> : <ChevronDown size={22} />}
             </button>
-          </div>
-
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", padding: "0 16px" }}>
-            <div style={{ position: "relative", maxHeight: "52vh", aspectRatio: "9/16", borderRadius: 14, overflow: "hidden", background: "#111" }}>
-              <video
-                ref={editorVideoRef}
-                src={editorUrl}
-                loop
-                playsInline
-                autoPlay={editorPlaying}
-                style={{ width: "100%", height: "100%", objectFit: "cover", filter: (VIDEO_FILTERS.find((f) => f.name === editorFilter) || VIDEO_FILTERS[0]).css }}
-                onTimeUpdate={(e) => setEditorTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => { setEditorDuration(e.currentTarget.duration || 10); e.currentTarget.volume = editorOriginalVol / 100; }}
-              />
-              {editorTextOverlay && (
-                <div style={{ position: "absolute", bottom: 24, left: 12, right: 12, textAlign: "center", fontSize: 20, fontWeight: 800, color: "#fff", textShadow: "0 2px 6px rgba(0,0,0,0.8)" }}>
-                  {editorTextOverlay}
-                </div>
-              )}
-              {editorMusic && (
-                <div style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 10px", borderRadius: 12, fontSize: 11 }}>
-                  ♪ {editorMusic}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 24px" }}>
-            <button onClick={() => { const v = editorVideoRef.current; if (!v) return; if (v.paused) { v.play(); setEditorPlaying(true); } else { v.pause(); setEditorPlaying(false); } }}
-              style={{ background: "#222", border: "none", color: "#fff", borderRadius: "50%", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {editorPlaying ? <Pause size={18} /> : <Play size={18} />}
-            </button>
-            <span style={{ fontSize: 13, color: "#ddd" }}>{Math.floor(editorTime)}s / {Math.floor(editorDuration)}s</span>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => setEditorPlaying(false)} style={{ background: "#222", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}><Undo2 size={16} /></button>
-              <button onClick={() => setEditorPlaying(true)} style={{ background: "#222", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}><Redo2 size={16} /></button>
-            </div>
-          </div>
-
-          <div style={{ padding: "0 16px 10px" }}>
-            <div style={{ height: 38, background: "#222", borderRadius: 8, display: "flex", alignItems: "center", padding: "0 10px", justifyContent: "space-between", fontSize: 11, color: "#aaa" }}>
-              <span>Timeline • {Math.floor(editorDuration)}s</span>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-              <button onClick={() => setEditorTool("audio")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>
-                + Add audio {editorMusic ? `(${editorMusic})` : ""}
+            {editorPublishOpen ? (
+              <b style={{ fontSize: 17 }}>New {editorMode.toLowerCase()}</b>
+            ) : (
+              <span className="editor-pill">Try Edits</span>
+            )}
+            {!editorPublishOpen ? (
+              <button onClick={openEditorPublish} style={{ background: "var(--blue)", border: "none", color: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <ArrowLeft size={20} style={{ transform: "rotate(180deg)" }} />
               </button>
-              <button onClick={() => setEditorTool("text")} style={{ background: "#1c1c1e", border: "none", color: "#fff", padding: "8px 12px", borderRadius: 8, textAlign: "left", fontSize: 13 }}>
-                + Add text {editorTextOverlay ? `(${editorTextOverlay.slice(0, 14)})` : ""}
-              </button>
-            </div>
+            ) : (
+              <div style={{ width: 38 }} />
+            )}
           </div>
 
-          {editorTool === "filters" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 10 }}>
-                {VIDEO_FILTERS.map((f) => (
-                  <button key={f.name} className={`editor-chip ${editorFilter === f.name ? "active" : ""}`} onClick={() => setEditorFilter(f.name)}>{f.name}</button>
-                ))}
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <button onClick={() => { setEditorFilter("Normal"); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Cancel</button>
-                <b>Filters</b>
-                <button onClick={() => setEditorTool(null)} style={{ background: "transparent", border: "none", color: "#fff" }}>Done</button>
-              </div>
-            </div>
-          )}
+          {!editorPublishOpen ? (
+            <>
+              {/* MAIN PREVIEW + RIGHT TOOLBAR */}
+              <div className="editor-main">
+                <div className="editor-canvas-box" ref={editorStageRef}>
+                  {editorMediaType === "video" ? (
+                    <video
+                      ref={editorVideoRef}
+                      src={editorUrl}
+                      loop
+                      playsInline
+                      autoPlay={editorPlaying}
+                      style={{ width: "100%", height: "100%", objectFit: "cover", filter: (VIDEO_FILTERS.find(f => f.name === editorFilter) || VIDEO_FILTERS[0]).css }}
+                      onTimeUpdate={(e) => setEditorTime(e.currentTarget.currentTime)}
+                      onLoadedMetadata={(e) => { setEditorDuration(e.currentTarget.duration || 10); e.currentTarget.volume = editorOriginalVol / 100; }}
+                    />
+                  ) : (
+                    <img src={editorUrl} alt="preview" style={{ width: "100%", height: "100%", objectFit: "cover", filter: (VIDEO_FILTERS.find(f => f.name === editorFilter) || VIDEO_FILTERS[0]).css }} />
+                  )}
 
-          {editorTool === "effects" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 8 }}>
-                {["No effect", "Teal & tangerine", "Muybridge", "indie trip", "camcorder", "90esthetic", "Starry Night"].map((ef) => (
-                  <button key={ef} className={`editor-chip ${editorEffect === ef ? "active" : ""}`} onClick={() => setEditorEffect(ef)}>{ef}</button>
-                ))}
+                  {/* Animated effect overlays */}
+                  {editorEffect === "doodle_hearts" && (
+                    <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(circle at 20% 30%, rgba(255,60,120,0.25), transparent 40%), radial-gradient(circle at 80% 70%, rgba(255,60,120,0.2), transparent 45%)" }} />
+                  )}
+                  {editorEffect === "starry" && (
+                    <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(circle at 50% 20%, rgba(140,90,255,0.35), transparent 50%), radial-gradient(circle at 20% 80%, rgba(60,120,255,0.3), transparent 45%)" }} />
+                  )}
+                  {editorEffect === "brown" && <div style={{ position: "absolute", inset: 0, background: "rgba(120,80,40,0.28)", pointerEvents: "none" }} />}
+                  {editorEffect === "teal" && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, rgba(0,120,120,0.25), rgba(255,120,40,0.2))", pointerEvents: "none" }} />}
+
+                  {/* Draw Canvas */}
+                  <canvas
+                    ref={editorCanvasRef}
+                    width={360}
+                    height={640}
+                    onMouseDown={handleDrawStart}
+                    onTouchStart={handleDrawStart}
+                    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: editorDrawMode ? "auto" : "none", zIndex: 15 }}
+                  />
+
+                  {/* Overlays (Text/Stickers/Mentions) */}
+                  {editorOverlays.filter(o => o.type !== "draw").map((layer) => (
+                    <div
+                      key={layer.id}
+                      onMouseDown={(e) => startDragOverlay(e, layer)}
+                      onTouchStart={(e) => startDragOverlay(e, layer)}
+                      onClick={(e) => { e.stopPropagation(); setEditorActiveOverlay(layer.id); }}
+                      style={{
+                        position: "absolute",
+                        left: `${layer.x}%`,
+                        top: `${layer.y}%`,
+                        transform: "translate(-50%, -50%)",
+                        zIndex: 20,
+                        cursor: "move",
+                        userSelect: "none",
+                        border: editorActiveOverlay === layer.id ? "1px dashed rgba(255,255,255,0.8)" : "1px dashed transparent",
+                        padding: 4
+                      }}
+                    >
+                      {layer.type === "text" && (
+                        <span style={{
+                          fontSize: layer.size, fontWeight: layer.font === "bold" ? 800 : 500,
+                          color: layer.color,
+                          textShadow: layer.outline ? "0 2px 6px rgba(0,0,0,0.85)" : "none",
+                          background: layer.bg ? "rgba(0,0,0,0.55)" : "transparent",
+                          padding: layer.bg ? "4px 10px" : 0, borderRadius: 6
+                        }}>
+                          {layer.text}
+                        </span>
+                      )}
+                      {layer.type === "sticker" && <span style={{ fontSize: layer.size }}>{layer.text}</span>}
+                      {layer.type === "mention" && (
+                        <span style={{ fontSize: layer.size, fontWeight: 700, color: "#fff", background: "rgba(59,130,246,0.85)", padding: "4px 10px", borderRadius: 12 }}>
+                          {layer.text}
+                        </span>
+                      )}
+                      {editorActiveOverlay === layer.id && (
+                        <button onClick={(e) => { e.stopPropagation(); removeOverlay(layer.id); }} style={{ position: "absolute", top: -10, right: -10, background: "var(--red)", color: "#fff", border: "none", borderRadius: "50%", width: 20, height: 20, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
+                      )}
+                    </div>
+                  ))}
+
+                  {/* Music badge */}
+                  {editorMusic && (
+                    <div style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,0.65)", color: "#fff", padding: "4px 10px", borderRadius: 12, fontSize: 11, zIndex: 22 }}>
+                      ♪ {editorMusic}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Vertical Toolbar */}
+                <div className="editor-right-tools">
+                  <button className="editor-right-item" onClick={() => setEditorTool("text")}>
+                    <span className="editor-right-circle"><span style={{ fontSize: 16, fontWeight: 800 }}>Aa</span></span>
+                    Text
+                  </button>
+                  <button className="editor-right-item" onClick={() => setEditorTool("stickers")}>
+                    <span className="editor-right-circle"><Smile size={20} /></span>
+                    Stickers
+                  </button>
+                  <button className="editor-right-item" onClick={() => setEditorTool("music")}>
+                    <span className="editor-right-circle"><span style={{ fontSize: 16 }}>♪</span></span>
+                    Music
+                  </button>
+                  <button className="editor-right-item" onClick={() => setEditorTool("effects")}>
+                    <span className="editor-right-circle"><span style={{ fontSize: 16 }}>✨</span></span>
+                    Effects
+                  </button>
+                  <button className="editor-right-item" onClick={() => { setEditorMentionOpen(true); setEditorTool("mention"); }}>
+                    <span className="editor-right-circle"><span style={{ fontSize: 16, fontWeight: 800 }}>@</span></span>
+                    Mention
+                  </button>
+                  <button className="editor-right-item" onClick={() => { setEditorDrawMode(!editorDrawMode); setEditorTool("draw"); }}>
+                    <span className="editor-right-circle" style={{ background: editorDrawMode ? "var(--blue)" : undefined }}><Pencil size={18} /></span>
+                    Draw
+                  </button>
+                  <button className="editor-right-item" onClick={() => setEditorSaveSheet(true)}>
+                    <span className="editor-right-circle"><Download size={18} /></span>
+                    Save
+                  </button>
+                  <button className="editor-right-item" onClick={() => setEditorTool("more")}>
+                    <span className="editor-right-circle"><MoreHorizontal size={18} /></span>
+                    More
+                  </button>
+                </div>
               </div>
-              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8 }}>Done</button>
-            </div>
-          )}
 
-          {editorTool === "voice" && (
-            <div className="editor-sheet" style={{ marginBottom: 8, textAlign: "center" }}>
-              <div style={{ fontSize: 12, color: "#aaa", marginBottom: 8 }}>Voiceover Recorder</div>
-              <button onClick={() => { setEditorRecording(!editorRecording); setEditorTextOverlay(editorRecording ? "" : "Voiceover Active"); }}
-                style={{ width: 54, height: 54, borderRadius: "50%", background: editorRecording ? "var(--red)" : "#fff", border: "4px solid #555", margin: "0 auto" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
-                <button onClick={() => { setEditorRecording(false); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Cancel</button>
-                <b>{editorRecording ? "Recording..." : "Voiceover"}</b>
-                <button onClick={() => { setEditorRecording(false); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Done</button>
+              {/* PLAYBACK CONTROLS */}
+              <div className="editor-controls-row">
+                <button onClick={() => {
+                  const v = editorVideoRef.current;
+                  if (!v) return;
+                  if (v.paused) { v.play(); setEditorPlaying(true); editorAudioRef.current?.play().catch(() => {}); }
+                  else { v.pause(); setEditorPlaying(false); editorAudioRef.current?.pause(); }
+                }} style={{ background: "rgba(255,255,255,0.12)", border: "none", color: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {editorPlaying ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+                <span style={{ fontSize: 13, color: "#ddd" }}>{Math.floor(editorTime)}s / {Math.floor(editorDuration)}s</span>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={undoEditor} style={{ background: "rgba(255,255,255,0.12)", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}><Undo2 size={16} /></button>
+                  <button onClick={redoEditor} style={{ background: "rgba(255,255,255,0.12)", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}><Redo2 size={16} /></button>
+                </div>
               </div>
-            </div>
-          )}
 
-          {editorTool === "captions" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <input type="text" placeholder="Type captions..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
-              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
-            </div>
-          )}
-
-          {editorTool === "sticker" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <div style={{ display: "flex", gap: 8, fontSize: 22 }}>
-                <span onClick={() => { setEditorTextOverlay("🔥 " + (editorTextOverlay || "Vibe")); setEditorTool(null); }}>🔥</span>
-                <span onClick={() => { setEditorTextOverlay("💙 " + (editorTextOverlay || "Love")); setEditorTool(null); }}>💙</span>
-                <span onClick={() => { setEditorTextOverlay("✨ " + (editorTextOverlay || "Magic")); setEditorTool(null); }}>✨</span>
-                <span onClick={() => { setEditorTextOverlay("💯 " + (editorTextOverlay || "100")); setEditorTool(null); }}>💯</span>
+              {/* TIMELINE */}
+              <div className="editor-timeline">
+                <div className="editor-sec-marks">
+                  <span>1s</span><span>3s</span><span>5s</span><span>7s</span>
+                </div>
+                <div className="editor-filmstrip">
+                  {editorMediaType === "video" ? (
+                    <video src={editorUrl} muted style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.8, pointerEvents: "none" }} />
+                  ) : (
+                    <img src={editorUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.8 }} />
+                  )}
+                  <div className="editor-playhead" style={{ left: `${editorDuration > 0 ? (editorTime / editorDuration) * 100 : 0}%` }} />
+                  <button onClick={() => setEditorTool("music")} style={{ position: "absolute", right: 6, top: 6, background: "#fff", color: "#111", border: "none", borderRadius: "50%", width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Plus size={16} />
+                  </button>
+                </div>
+                {editorMusic ? (
+                  <div className="editor-audio-bar">♪ {editorMusic}</div>
+                ) : (
+                  <button onClick={() => setEditorTool("music")} style={{ width: "100%", background: "transparent", border: "none", color: "#aaa", textAlign: "left", fontSize: 13, padding: "8px 4px" }}>
+                    + Add audio
+                  </button>
+                )}
               </div>
-            </div>
-          )}
 
-          {editorTool === "audio" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <input type="text" placeholder="Search music or artist..." value={musicSearch} onChange={(e) => setMusicSearch(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444", marginBottom: 8 }} />
-              <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 8 }}>
-                {MUSIC_TRACKS.filter((t) => !musicSearch || t.title.toLowerCase().includes(musicSearch.toLowerCase()) || t.artist.toLowerCase().includes(musicSearch.toLowerCase())).map((track) => (
-                  <button key={track.id} className={`editor-chip ${editorMusic === track.title ? "active" : ""}`} onClick={() => setEditorMusic(track.title)}>
-                    {track.title} • {track.artist}
+              {/* FILTER STRIP + CAPTION */}
+              <div className="editor-tool-row" style={{ overflowX: "auto", alignItems: "stretch" }}>
+                {VIDEO_FILTERS.slice(0, 10).map((f) => (
+                  <button key={f.name} className={`editor-filter-thumb ${editorFilter === f.name ? "active" : ""}`} onClick={() => setEditorFilter(f.name)} style={{ flexShrink: 0 }}>
+                    {editorMediaType === "video" ? (
+                      <video src={editorUrl} muted style={{ width: "100%", height: "100%", objectFit: "cover", filter: f.css, pointerEvents: "none" }} />
+                    ) : (
+                      <img src={editorUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", filter: f.css }} />
+                    )}
+                    <div style={{ fontSize: 10, textAlign: "center", marginTop: 2 }}>{f.name}</div>
                   </button>
                 ))}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span style={{ fontSize: 11 }}>Original Audio Vol:</span>
-                <input type="range" min="0" max="100" value={editorOriginalVol} onChange={(e) => { const v = Number(e.target.value); setEditorOriginalVol(v); if (editorVideoRef.current) editorVideoRef.current.volume = v / 100; }} />
+              <div style={{ padding: "0 14px 6px" }}>
+                <input type="text" placeholder="Add a caption..." value={editorCaption} onChange={(e) => setEditorCaption(e.target.value)} style={{ background: "#1c1c1e", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: "10px 12px" }} />
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11 }}>Music Vol:</span>
-                <input type="range" min="0" max="100" value={editorMusicVol} onChange={(e) => setEditorMusicVol(Number(e.target.value))} />
+
+              {/* Tool Sheets */}
+              {editorTool === "text" && (
+                <div className="editor-sheet">
+                  <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                    <input type="text" placeholder="Type text..." value={editorTextOverlay} onChange={(e) => setEditorTextOverlay(e.target.value)} style={{ flex: 1, background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
+                    <button onClick={() => addTextOverlay(editorTextOverlay)} style={{ background: "#3b82f6", border: "none", color: "#fff", borderRadius: 8, padding: "0 16px", fontWeight: 700 }}>Add</button>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <input type="color" value={editorTextStyle.color} onChange={(e) => setEditorTextStyle(s => ({ ...s, color: e.target.value }))} style={{ width: 36, height: 36, padding: 0, border: "none", background: "transparent" }} />
+                    {["#ffffff", "#ff3b5c", "#3b82f6", "#facc15", "#22c55e"].map(c => (
+                      <button key={c} onClick={() => setEditorTextStyle(s => ({ ...s, color: c }))} style={{ width: 26, height: 26, borderRadius: "50%", background: c, border: editorTextStyle.color === c ? "2px solid #fff" : "none" }} />
+                    ))}
+                    <button className="editor-chip" onClick={() => setEditorTextStyle(s => ({ ...s, font: s.font === "bold" ? "normal" : "bold" }))} style={{ fontWeight: 800 }}>Aa</button>
+                    <button className="editor-chip" onClick={() => setEditorTextStyle(s => ({ ...s, outline: !s.outline }))}>Outline</button>
+                    <button className="editor-chip" onClick={() => setEditorTextStyle(s => ({ ...s, bg: !s.bg }))}>BG</button>
+                  </div>
+                </div>
+              )}
+
+              {editorTool === "stickers" && (
+                <div className="editor-sheet">
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 26 }}>
+                    {STICKER_PRESETS.map((emoji, i) => (
+                      <button key={i} onClick={() => addStickerOverlay(emoji)} style={{ background: "#2c2c2e", border: "none", borderRadius: 10, padding: "6px 8px", fontSize: 22 }}>{emoji}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {editorTool === "effects" && (
+                <div className="editor-sheet">
+                  <div className="editor-effect-grid">
+                    {EFFECT_PRESETS.map(ef => (
+                      <button key={ef.key} className={`editor-effect-card ${editorEffect === ef.key ? "active" : ""}`} onClick={() => setEditorEffect(ef.key)}>
+                        <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#333", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
+                          {ef.key === "doodle_hearts" ? "💗" : ef.key === "starry" ? "✨" : ef.key === "none" ? "🚫" : "🎨"}
+                        </div>
+                        <span>{ef.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {editorTool === "music" && (
+                <div className="editor-sheet">
+                  <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                    <input type="text" placeholder="Search..." value={editorMusicSearch} onChange={(e) => setEditorMusicSearch(e.target.value)} style={{ flex: 1, background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
+                    <button className="editor-chip">♫ Import</button>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 10 }}>
+                    {["For you", "Trending", "Saved", "Original audio", "Royalty"].map(cat => (
+                      <button key={cat} className={`editor-chip ${editorMusicCategory === cat ? "active" : ""}`} onClick={() => setEditorMusicCategory(cat)}>{cat}</button>
+                    ))}
+                  </div>
+                  {MUSIC_TRACKS.filter(t => (!editorMusicSearch || t.title.toLowerCase().includes(editorMusicSearch.toLowerCase()) || t.artist.toLowerCase().includes(editorMusicSearch.toLowerCase()))).map(tr => (
+                    <div key={tr.id} onClick={() => pickMusic(tr)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #2c2c2e", cursor: "pointer" }}>
+                      <div style={{ width: 44, height: 44, borderRadius: 8, background: "linear-gradient(135deg,#6c3bf5,#ec4899)" }} />
+                      <div style={{ flex: 1 }}>
+                        <b style={{ fontSize: 14 }}>{tr.title}</b>
+                        <div style={{ fontSize: 11, color: "#aaa" }}>{tr.artist} • {tr.reels} • {tr.duration}</div>
+                      </div>
+                      <Bookmark size={18} color="#aaa" />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {editorTool === "draw" && (
+                <div className="editor-sheet" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12 }}>Draw mode: {editorDrawMode ? "ON" : "OFF"}</span>
+                  <button className="editor-chip" onClick={() => setEditorDrawMode(!editorDrawMode)}>{editorDrawMode ? "Disable Draw" : "Enable Draw"}</button>
+                  {["#ff3b5c", "#ffffff", "#3b82f6", "#22c55e", "#facc15"].map(c => (
+                    <button key={c} onClick={() => setEditorDrawColor(c)} style={{ width: 24, height: 24, borderRadius: "50%", background: c, border: editorDrawColor === c ? "2px solid #fff" : "none" }} />
+                  ))}
+                  <button className="editor-chip" onClick={clearDrawing}>Clear</button>
+                </div>
+              )}
+
+              {editorTool === "mention" && (
+                <div className="editor-sheet">
+                  <input type="text" placeholder="Search user..." value={editorMentionQuery} onChange={async (e) => {
+                    setEditorMentionQuery(e.target.value);
+                    if (!e.target.value.trim()) return;
+                    const { data } = await supabase.from("profiles").select("id, username, name, avatar_url").ilike("username", `%${e.target.value}%`).limit(10);
+                    setEditorMentionList(data || []);
+                  }} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444", marginBottom: 8 }} />
+                  {editorMentionList.map(u => (
+                    <div key={u.id} onClick={() => addMentionOverlay(u)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", cursor: "pointer" }}>
+                      <Avatar url={u.avatar_url} size={32} />
+                      <b>@{u.username || u.name}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {editorTool === "more" && (
+                <div className="editor-sheet">
+                  <button className="ig-edit-btn" style={{ width: "100%", marginBottom: 8 }} onClick={() => setEditorTool("voice")}>🎙️ Voiceover</button>
+                  <button className="ig-edit-btn" style={{ width: "100%", marginBottom: 8 }} onClick={() => { setEditorOriginalVol(0); if (editorVideoRef.current) editorVideoRef.current.volume = 0; }}>🔇 Mute Original Audio</button>
+                  <button className="ig-edit-btn" style={{ width: "100%" }} onClick={() => { setEditorOpen(false); setEditorFile(null); }}>🗑️ Discard</button>
+                </div>
+              )}
+
+              {editorTool === "voice" && (
+                <div className="editor-sheet" style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 12, color: "#aaa", marginBottom: 8 }}>Voiceover Recorder</div>
+                  <button className={`editor-record-btn ${editorRecording ? "recording" : ""}`} onClick={() => editorRecording ? stopVoiceover() : startVoiceover()} />
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10 }}>
+                    <button onClick={() => { stopVoiceover(); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Cancel</button>
+                    <b>{editorRecording ? "Recording..." : "Tap to Record"}</b>
+                    <button onClick={() => { stopVoiceover(); setEditorTool(null); }} style={{ background: "transparent", border: "none", color: "#fff" }}>Done</button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            /* ================= NEW REEL/POST/STORY PUBLISH SCREEN ================= */
+            <div style={{ flex: 1, overflowY: "auto", padding: "10px 18px 30px", color: "#fff" }}>
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+                <div style={{ width: 180, height: 300, borderRadius: 14, overflow: "hidden", position: "relative", background: "#111" }}>
+                  {editorMediaType === "video" ? (
+                    <video src={editorUrl} muted loop autoPlay style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : (
+                    <img src={editorUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  )}
+                  <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,0.6)", padding: "2px 8px", borderRadius: 10, fontSize: 11 }}>Preview</span>
+                  <button onClick={() => setEditorPublishData(p => ({ ...p, coverTime: editorTime }))} style={{ position: "absolute", bottom: 8, left: 8, background: "rgba(0,0,0,0.65)", color: "#fff", border: "none", borderRadius: 10, padding: "4px 10px", fontSize: 11 }}>
+                    Edit cover
+                  </button>
+                </div>
               </div>
-              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
+
+              <textarea
+                placeholder="Write a caption and add hashtags..."
+                value={editorPublishData.caption}
+                onChange={(e) => setEditorPublishData(p => ({ ...p, caption: e.target.value }))}
+                style={{ width: "100%", minHeight: 70, background: "#1c1c1e", color: "#fff", border: "1px solid #333", borderRadius: 10, padding: 10, marginBottom: 10 }}
+              />
+
+              <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+                <button className="editor-chip"># Hashtags</button>
+                <button className="editor-chip" onClick={() => { const q = window.prompt("Poll question?"); if (q) setEditorPublishData(p => ({ ...p, poll: q })); }}>≡ Poll</button>
+                <button className="editor-chip" onClick={() => { const q = window.prompt("Prompt?"); if (q) setEditorPublishData(p => ({ ...p, prompt: q })); }}>💬 Prompt</button>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, fontSize: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", cursor: "pointer" }} onClick={() => { const loc = window.prompt("Add location?"); if (loc) setEditorPublishData(p => ({ ...p, location: loc })); }}>
+                  <span>📍 Add location</span>
+                  <ChevronRight size={18} />
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>♫ Rename audio</span>
+                  <span style={{ color: "#aaa" }}>{editorPublishData.audioName} ›</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>Add AI label</span>
+                  <input type="checkbox" checked={editorPublishData.aiLabel} onChange={(e) => setEditorPublishData(p => ({ ...p, aiLabel: e.target.checked }))} />
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>Audience</span>
+                  <select value={editorPublishData.audience} onChange={(e) => setEditorPublishData(p => ({ ...p, audience: e.target.value }))} style={{ width: 140, background: "#1c1c1e", color: "#fff", border: "1px solid #444" }}>
+                    <option value="everyone">Everyone</option>
+                    <option value="followers">Followers</option>
+                    <option value="close_friends">Close Friends</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+                <button className="ig-edit-btn" style={{ flex: 1, padding: 14 }} onClick={saveDraft}>Save draft</button>
+                <button className="start" style={{ flex: 1, padding: 14, background: "var(--blue)" }} disabled={uploadingPost} onClick={publishFromEditor}>
+                  {uploadingPost ? "Publishing..." : "Next"}
+                </button>
+              </div>
             </div>
           )}
+        </div>
+      )}
 
-          {editorTool === "text" && (
-            <div className="editor-sheet" style={{ marginBottom: 8 }}>
-              <input type="text" placeholder="Enter text overlay..." value={editorTextOverlay} onChange={(e) => setEditorTextOverlay(e.target.value)} style={{ background: "#2c2c2e", color: "#fff", border: "1px solid #444" }} />
-              <button onClick={() => setEditorTool(null)} style={{ background: "var(--blue)", border: "none", color: "#fff", padding: "6px 14px", borderRadius: 8, marginTop: 8 }}>Done</button>
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: 6, padding: "8px 10px 14px", background: "#000" }}>
-            <button className="editor-tool" onClick={() => setEditorTool("voice")}><Mic size={18} /><span>Voice</span></button>
-            <button className="editor-tool" onClick={() => setEditorTool("captions")}><FileText size={18} /><span>Captions</span></button>
-            <button className="editor-tool" onClick={() => setEditorTool("sticker")}><Sticker size={18} /><span>Sticker</span></button>
-            <button className="editor-tool" onClick={() => setEditorTool("filters")}><Filter size={18} /><span>Filters</span></button>
-            <button className="editor-tool" onClick={() => setEditorTool("effects")}><PlayCircle size={18} /><span>Effects</span></button>
-            <button className="editor-tool" onClick={publishFromEditor}><Download size={18} /><span>Save</span></button>
+      {/* ================= SAVE SHEET ================= */}
+      {editorSaveSheet && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2600, display: "flex", alignItems: "flex-end" }} onClick={() => setEditorSaveSheet(false)}>
+          <div style={{ background: "#1c1c1e", color: "#fff", width: "100%", borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18 }} onClick={e => e.stopPropagation()}>
+            <button onClick={saveDraft} style={{ ...menuBtnStyle, color: "#fff" }}>Save draft</button>
+            <button onClick={saveToCameraRoll} style={{ ...menuBtnStyle, color: "#fff" }}>Save to camera roll</button>
+            <button onClick={() => setEditorSaveSheet(false)} style={{ ...menuBtnStyle, color: "#ed4956" }}>Cancel</button>
           </div>
         </div>
       )}
 
-      {shareModalData && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2600, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setShareModalData(null)}>
-          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: "0 0 12px" }}>{shareModalData.title}</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 14 }}>
-              <a href={`https://wa.me/?text=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>WhatsApp</a>
-              <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>Facebook</a>
-              <a href={`https://t.me/share/url?url=${encodeURIComponent(shareModalData.url)}`} target="_blank" rel="noreferrer" className="ig-edit-btn" style={{ textDecoration: "none", flexDirection: "column", padding: 12 }}>Telegram</a>
-            </div>
-            <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={() => { navigator.clipboard?.writeText(shareModalData.url); setOkMsg("Link copied!"); setShareModalData(null); }}>
-              <Copy size={15} /> Copy Link
-            </button>
-            <button className="ig-edit-btn" style={{ width: "100%" }} onClick={() => setShareModalData(null)}>Cancel</button>
-          </div>
-        </div>
-      )}
-
+      {/* ================= PERMISSIONS MODAL ================= */}
       {permissionsModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2700, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setPermissionsModal(false)}>
           <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 380, textAlign: "left" }} onClick={(e) => e.stopPropagation()}>
@@ -2959,6 +4147,20 @@ function App() {
         </div>
       )}
 
+      {/* ================= SHARE MODAL (Link fallback) ================= */}
+      {shareModalData && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2600, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setShareModalData(null)}>
+          <div style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 12px" }}>{shareModalData.title}</h3>
+            <button className="start" style={{ width: "100%", marginBottom: 8 }} onClick={() => { navigator.clipboard?.writeText(shareModalData.url); setOkMsg("Link copied!"); setShareModalData(null); }}>
+              <Copy size={15} /> Copy Link
+            </button>
+            <button className="ig-edit-btn" style={{ width: "100%" }} onClick={() => setShareModalData(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM NAV (Mobile) ================= */}
       {!hideChrome && (
         <nav className="ig-bottom-nav">
           {bottomNavItems.map(({ key, label, Icon }) => {
@@ -2980,7 +4182,7 @@ function App() {
     </div>
   );
 }
-
+/* ================= STORY VIEWER ================= */
 function StoryViewer({
   viewingStory, user, storyStats, storyLikes, storyReplies,
   storyReplyText, setStoryReplyText, onLike, onReply, onNext, onPrev, onClose, onDelete
@@ -2992,15 +4194,19 @@ function StoryViewer({
     if (dx < -60) onNext();
     if (dx > 60) onPrev();
   };
+  const currentItem = viewingStory.items[viewingStory.index];
 
   return (
-    <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", background: "rgba(0,0,0,0.94)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.95)", zIndex: 2000, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}
       onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      {/* Story progress bars */}
       <div style={{ display: "flex", gap: 4, width: "92%", maxWidth: 420, marginBottom: 10 }}>
         {viewingStory.items.map((_, i) => (
           <div key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i <= viewingStory.index ? "#fff" : "rgba(255,255,255,0.3)" }} />
         ))}
       </div>
+
+      {/* Story header */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", width: "92%", maxWidth: 420, marginBottom: 8 }}>
         <Avatar url={viewingStory.user.avatar_url} size={36} />
         <b>@{viewingStory.user.username || viewingStory.user.name || "member"}</b>
@@ -3013,7 +4219,7 @@ function StoryViewer({
         )}
         <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
           {viewingStory.user.id === user.id && (
-            <button onClick={() => onDelete(viewingStory.items[viewingStory.index].id)} style={{ background: "transparent", border: "none", color: "#ed4956" }}>
+            <button onClick={() => onDelete(currentItem.id)} style={{ background: "transparent", border: "none", color: "#ed4956" }}>
               <Trash2 size={18} />
             </button>
           )}
@@ -3022,27 +4228,83 @@ function StoryViewer({
           </button>
         </span>
       </div>
-      <div style={{ width: "92%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        {viewingStory.items[viewingStory.index].media_type === "video" ? (
-          <video src={viewingStory.items[viewingStory.index].media_url} controls autoPlay style={{ maxWidth: "100%", maxHeight: "68vh", borderRadius: 12 }} />
-        ) : (
-          <img src={viewingStory.items[viewingStory.index].media_url} alt="story" style={{ maxWidth: "100%", maxHeight: "68vh", borderRadius: 12 }} />
-        )}
+
+      {/* Story media + overlays */}
+      <div style={{ width: "92%", maxWidth: 420, flex: 1, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
+        <div style={{ position: "relative", width: "100%", height: "68vh", borderRadius: 12, overflow: "hidden", background: "#111" }}>
+          {currentItem.media_type === "video" ? (
+            <video src={currentItem.media_url} controls autoPlay playsInline
+              style={{ width: "100%", height: "100%", objectFit: "contain", filter: (VIDEO_FILTERS.find(f => f.name === currentItem.filter_name) || VIDEO_FILTERS[0]).css }} />
+          ) : (
+            <img src={currentItem.media_url} alt="story"
+              style={{ width: "100%", height: "100%", objectFit: "contain", filter: (VIDEO_FILTERS.find(f => f.name === currentItem.filter_name) || VIDEO_FILTERS[0]).css }} />
+          )}
+
+          {/* Effect overlays */}
+          {currentItem.effect_name === "doodle_hearts" && (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(circle at 30% 30%, rgba(255,60,120,0.25), transparent 45%)" }} />
+          )}
+          {currentItem.effect_name === "starry" && (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(circle at 70% 25%, rgba(140,90,255,0.35), transparent 50%)" }} />
+          )}
+
+          {/* Saved Text / Sticker / Mention overlays */}
+          {Array.isArray(currentItem.overlays_json) && currentItem.overlays_json.filter(o => o.type !== "draw").map((layer) => (
+            <div key={layer.id} style={{
+              position: "absolute", left: `${layer.x}%`, top: `${layer.y}%`,
+              transform: "translate(-50%, -50%)", textAlign: "center"
+            }}>
+              {layer.type === "text" && (
+                <span style={{
+                  fontSize: layer.size, fontWeight: layer.font === "bold" ? 800 : 500,
+                  color: layer.color,
+                  textShadow: layer.outline ? "0 2px 6px rgba(0,0,0,0.85)" : "none",
+                  background: layer.bg ? "rgba(0,0,0,0.55)" : "transparent",
+                  padding: layer.bg ? "4px 10px" : 0, borderRadius: 6
+                }}>
+                  {layer.text}
+                </span>
+              )}
+              {layer.type === "sticker" && <span style={{ fontSize: layer.size }}>{layer.text}</span>}
+              {layer.type === "mention" && (
+                <span style={{ fontSize: layer.size, fontWeight: 700, color: "#fff", background: "rgba(59,130,246,0.85)", padding: "4px 10px", borderRadius: 12 }}>
+                  {layer.text}
+                </span>
+              )}
+            </div>
+          ))}
+
+          {/* Music badge */}
+          {currentItem.music_title && (
+            <div style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 10px", borderRadius: 12, fontSize: 11 }}>
+              ♪ {currentItem.music_title}
+            </div>
+          )}
+        </div>
+
+        {/* Prev / Next Buttons */}
+        <button onClick={onPrev} style={{ position: "absolute", left: -6, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}>
+          <ArrowLeft size={18} />
+        </button>
+        <button onClick={onNext} style={{ position: "absolute", right: -6, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", borderRadius: "50%", width: 34, height: 34 }}>
+          <ChevronRight size={18} />
+        </button>
       </div>
+
+      {/* Reply / Like bar */}
       <div style={{ width: "92%", maxWidth: 420, display: "flex", gap: 8, padding: "10px 0", alignItems: "center" }}>
-        <button onClick={onPrev} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "8px 10px" }}><ArrowLeft size={16} /></button>
         <input type="text" placeholder="Reply to story..." value={storyReplyText} onChange={(e) => setStoryReplyText(e.target.value)}
           style={{ flex: 1, padding: "10px 14px", borderRadius: 22, border: "1px solid rgba(255,255,255,0.4)", background: "transparent", color: "#fff", fontSize: 14 }} />
-        <button onClick={() => onReply(viewingStory.items[viewingStory.index].id)} style={{ background: "var(--blue)", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", fontWeight: 600 }}>Send</button>
-        <button onClick={() => onLike(viewingStory.items[viewingStory.index].id)} style={{ background: "transparent", border: "none" }}>
+        <button onClick={() => onReply(currentItem.id)} style={{ background: "var(--blue)", color: "#fff", border: "none", borderRadius: 22, padding: "10px 16px", fontWeight: 600 }}>Send</button>
+        <button onClick={() => onLike(currentItem.id)} style={{ background: "transparent", border: "none" }}>
           <Heart size={26} fill={storyLikes.includes(user.id) ? "#ed4956" : "none"} color={storyLikes.includes(user.id) ? "#ed4956" : "#fff"} />
         </button>
-        <button onClick={onNext} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "8px 10px" }}><ChevronRight size={16} /></button>
       </div>
     </div>
   );
 }
 
+/* ================= REELS FULLSCREEN (Instagram Style) ================= */
 function ReelsFullScreen({
   reels, user, me, reelLikes, reelLikedByMe, savedReelIds, following,
   onLike, onSave, onShare, onComment, reelCommentsMap,
@@ -3080,15 +4342,15 @@ function ReelsFullScreen({
 
   return (
     <div className="reels-scroll" onScroll={handleScroll}>
+      {/* Top Header (Reels | Friends | +) */}
       <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 20, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", background: "linear-gradient(to bottom, rgba(0,0,0,0.65), transparent)" }}>
         <button onClick={onBack} style={{ background: "transparent", border: "none", color: "#fff" }}><ArrowLeft size={24} /></button>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, color: "#fff", fontWeight: 700, fontSize: 17 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, color: "#fff", fontWeight: 700, fontSize: 18 }}>
           <span>Reels</span>
           <span style={{ opacity: 0.7, fontWeight: 500 }}>Friends</span>
-          <Avatar url={me?.avatar_url} size={28} />
         </div>
-        <button onClick={onOpenUpload} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 16, padding: "6px 10px" }}>
-          <Plus size={18} />
+        <button onClick={onOpenUpload} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <Plus size={22} />
         </button>
       </div>
 
@@ -3105,6 +4367,7 @@ function ReelsFullScreen({
         const isActive = idx === activeIndex;
         return (
           <div key={r.id} className="reel-slide">
+            {/* Video */}
             <video
               ref={(el) => { videoRefs.current[idx] = el; }}
               src={r.video_url}
@@ -3113,10 +4376,11 @@ function ReelsFullScreen({
               muted={!isActive || muted}
               autoPlay={isActive}
               onClick={(e) => { if (e.target.paused) e.target.play(); else e.target.pause(); }}
-              style={{ width: "100%", height: "100%", objectFit: "contain" }}
+              style={{ width: "100%", height: "100%", objectFit: "contain", filter: (VIDEO_FILTERS.find(f => f.name === r.filter_name) || VIDEO_FILTERS[0]).css }}
             />
 
-            <div style={{ position: "absolute", right: 12, bottom: 95, display: "flex", flexDirection: "column", gap: 18, alignItems: "center", color: "#fff", zIndex: 15 }}>
+            {/* Right Action Stack (Like, Comment, Repost, Share, Save, Mute, More) */}
+            <div style={{ position: "absolute", right: 12, bottom: 90, display: "flex", flexDirection: "column", gap: 18, alignItems: "center", color: "#fff", zIndex: 15 }}>
               <button onClick={() => onLike(r.id)} style={{ background: "transparent", border: "none", color: "#fff", textAlign: "center" }}>
                 <Heart size={30} fill={reelLikedByMe.includes(r.id) ? "#ed4956" : "none"} color={reelLikedByMe.includes(r.id) ? "#ed4956" : "#fff"} />
                 <div style={{ fontSize: 11, fontWeight: 600 }}>{reelLikes[r.id] || 0}</div>
@@ -3157,7 +4421,8 @@ function ReelsFullScreen({
               )}
             </div>
 
-            <div style={{ position: "absolute", bottom: 64, left: 14, right: 76, color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.8)", textAlign: "left", zIndex: 15 }}>
+            {/* Bottom Left Info (User, Caption, Views hidden public?) */}
+            <div style={{ position: "absolute", bottom: 62, left: 14, right: 76, color: "#fff", textShadow: "0 1px 4px rgba(0,0,0,0.8)", textAlign: "left", zIndex: 15 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <Avatar url={r.profile?.avatar_url} size={38} ring onClick={() => onOpenProfile(r.profile)} />
                 <b style={{ cursor: "pointer" }} onClick={() => onOpenProfile(r.profile)}>@{r.profile?.username || r.profile?.name || "user"}</b>
@@ -3170,11 +4435,10 @@ function ReelsFullScreen({
                 )}
               </div>
               {r.caption && <div style={{ fontSize: 13, marginBottom: 4 }}>{r.caption}</div>}
-              <div style={{ fontSize: 11, opacity: 0.85, display: "flex", alignItems: "center", gap: 6 }}>
-                <Play size={11} /> {formatViews(r.views || 0)} views
-              </div>
+              {/* Public Reels में views नहीं दिखेंगे (Instagram नियम) */}
             </div>
 
+            {/* Bottom Comment Input */}
             <div style={{ position: "absolute", bottom: 10, left: 14, right: 14, display: "flex", alignItems: "center", background: "rgba(0,0,0,0.55)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 24, padding: "8px 14px", zIndex: 15 }}>
               <input type="text" placeholder="Add a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addReelComment(r.id); }}
                 style={{ flex: 1, background: "transparent", border: "none", color: "#fff", outline: "none", fontSize: 14 }} />
