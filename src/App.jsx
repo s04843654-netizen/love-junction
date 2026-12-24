@@ -982,8 +982,8 @@ function App() {
     if (!user) return;
     const { data } = await supabase.from("post_views").select("post_id").eq("post_id", postId).eq("user_id", user.id).maybeSingle();
     if (!data) {
-      await supabase.from("post_views").insert({ post_id: postId, user_id: user.id }).catch(() => {});
-      await supabase.rpc("increment_post_views", { p_id: postId }).catch(() => {});
+      await supabase.from("post_views").insert({ post_id: postId, user_id: user.id });
+      await supabase.rpc("increment_post_views", { p_id: postId });
     }
   };
 
@@ -1103,7 +1103,7 @@ function App() {
   };
 
   const recordStoryView = async (storyId) => {
-    await supabase.from("story_views").insert({ story_id: storyId, viewer_id: user.id }).catch(() => {});
+    await supabase.from("story_views").insert({ story_id: storyId, viewer_id: user.id });
   };
 
   const nextStory = async () => {
@@ -1154,8 +1154,8 @@ function App() {
 
   const acceptFollowRequest = async (req) => {
     await supabase.from("follow_requests").update({ status: "accepted" }).eq("id", req.id);
-    await supabase.from("follows").insert({ follower: req.requester_id, following: user.id }).catch(() => {});
-    await supabase.from("notifications").insert({ user_id: req.requester_id, actor_id: user.id, type: "follow", body: "accepted your follow request" }).catch(() => {});
+    await supabase.from("follows").insert({ follower: req.requester_id, following: user.id });
+    await supabase.from("notifications").insert({ user_id: req.requester_id, actor_id: user.id, type: "follow", body: "accepted your follow request" });
     setOkMsg("Follow request accepted.");
     loadFollowRequests(); loadFollowing();
   };
@@ -1326,7 +1326,7 @@ function App() {
     if (ex) {
       await supabase.from("chat_settings").update(patch).eq("id", ex.id);
     } else {
-      await supabase.from("chat_settings").insert({ user_a: a, user_b: b, ...patch }).catch(() => {});
+      await supabase.from("chat_settings").insert({ user_a: a, user_b: b, ...patch });
     }
     setChatSettings(prev => ({ ...prev, ...patch }));
     setOkMsg("Chat setting updated.");
@@ -1395,7 +1395,7 @@ function App() {
     if (!chatWith || !userSettings.send_typing) return;
     await supabase.from("typing_status").upsert({
       user_id: user.id, chat_with: chatWith.id, is_typing: isTyping, updated_at: new Date().toISOString()
-    }, { onConflict: "user_id,chat_with" }).catch(() => {});
+    }, { onConflict: "user_id,chat_with" });
   };
 
   const loadUnreadCount = async () => {
@@ -1504,8 +1504,8 @@ function App() {
     if (!user) return;
     const { data } = await supabase.from("reel_views").select("reel_id").eq("reel_id", reelId).eq("user_id", user.id).maybeSingle();
     if (!data) {
-      await supabase.from("reel_views").insert({ reel_id: reelId, user_id: user.id }).catch(() => {});
-      await supabase.rpc("increment_reel_views", { r_id: reelId }).catch(() => {});
+      await supabase.from("reel_views").insert({ reel_id: reelId, user_id: user.id });
+      await supabase.rpc("increment_reel_views", { r_id: reelId });
     }
   };
 
@@ -1665,7 +1665,7 @@ function App() {
 
   /* ================= Admin ================= */
   const logAdminAction = async (action, targetType, targetId, details) => {
-    await supabase.from("admin_audit_logs").insert({ admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details }).catch(() => {});
+    await supabase.from("admin_audit_logs").insert({ admin_id: user.id, action, target_type: targetType, target_id: String(targetId || ""), details });
   };
 
   const loadAdmin = async () => {
