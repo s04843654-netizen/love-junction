@@ -502,7 +502,7 @@ function App() {
     const ping = async () => {
       await supabase.from("typing_status").upsert({
         user_id: user.id, chat_with: "online", is_typing: false, updated_at: new Date().toISOString()
-      }, { onConflict: "user_id,chat_with" }).catch(() => {});
+      }, { onConflict: "user_id,chat_with" });
     };
     ping();
     const t = setInterval(ping, 60000);
@@ -1352,6 +1352,7 @@ function App() {
       const toMark = msgs.filter((m) => m.sender === otherId && !m.view_once).map((m) => m.id);
       for (const id of toMark) { await supabase.from("message_reads").insert({ message_id: id, reader_id: user.id }); 
 	  }
+	}
     const { data: reads } = await supabase.from("message_reads").select("message_id").eq("reader_id", otherId);
     setReadMsgIds((reads || []).map((r) => r.message_id));
     loadUnreadCount();
@@ -1865,7 +1866,7 @@ function App() {
     setEditorHistoryIndex(-1);
     setEditorTool(null);
     setEditorDrawMode(false);
-    setEditorDrawPathsRef.current = [];
+    editorDrawPathsRef.current = [];
     setEditorAudioBlob(null);
     setEditorRecording(false);
     setEditorSaveSheet(false);
@@ -4466,7 +4467,7 @@ function ReelsFullScreen({
               <input type="text" placeholder="Add a comment..." value={reelCommentText} onChange={(e) => setReelCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addReelComment(r.id); }}
                 style={{ flex: 1, background: "transparent", border: "none", color: "#fff", outline: "none", fontSize: 14 }} />
               <button onClick={() => addReelComment(r.id)} style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 700 }}>Post</button>
-            </div>
+                       </div>
           </div>
         );
       })}
