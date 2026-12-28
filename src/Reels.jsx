@@ -117,9 +117,9 @@ export default function Reels({ reels, user, filters, busy, go, onBack, onOpenUp
               preload={Math.abs(i - active) <= 1 ? "auto" : "none"}
               onClick={(e) => { const v = e.currentTarget; v.paused ? v.play() : v.pause(); }}
               onDoubleClick={() => { if (!mine("likes", r.id)) toggle("likes", "reel_likes", r.id); }}
-              style={{ width: "100%", height: "100%", objectFit: "cover", filter: filters.find((f) => f.name === r.filter_name)?.css }} />
+              onLoadedMetadata={(e) => { const v = e.currentTarget; v.style.objectFit = v.videoWidth > v.videoHeight * 0.75 ? "contain" : "cover"; }} style={{ width: "100%", height: "100%", filter: filters.find((f) => f.name === r.filter_name)?.css }} />
 
-            <div style={{ position: "absolute", right: 12, bottom: 14, display: "flex", flexDirection: "column", alignItems: "center", gap: 18 }}>
+            <div style={{ position: "absolute", right: 12, bottom: 14, display: "flex", flexDirection: "column", alignItems: "center", gap: 18, filter: "drop-shadow(0 0 3px #000)" }}>
               <button style={bare} onClick={() => toggle("likes", "reel_likes", r.id)}>
                 <Heart size={29} fill={mine("likes", r.id) ? "#ff3040" : "none"} color={mine("likes", r.id) ? "#ff3040" : "#fff"} />
                 <div style={count}>{total("likes", r.id)}</div>
