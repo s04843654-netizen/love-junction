@@ -2486,7 +2486,7 @@ function App() {
 
         {/* REELS FULLSCREEN */}
         {page === "reels" && (
-          <div style={{ position: "fixed", inset: 0, background: "#000", zIndex: 500 }}>
+          <div className="reels-frame">
             <Reels
               reels={reels} user={user} filters={VIDEO_FILTERS} busy={busy} go={go}
               onBack={() => go("home")}

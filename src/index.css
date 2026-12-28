@@ -355,3 +355,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--muted); backgrou
   border: 5px solid #555; margin: 18px auto 10px; display: block;
 }
 .editor-record-btn.recording { background: #ed4956; border-color: #ffb3b8; }
+.reels-frame { height: 100%; }
+
+@media (min-width: 769px) {
+  .reels-frame {
+    aspect-ratio: 9 / 16;
+    max-width: 100%;
+    margin: 0 auto;
+    position: relative;
+    overflow: hidden;
+    transform: translateZ(0); /* buttons isi patti ke andar rahenge */
+  }
+}
