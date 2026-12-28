@@ -12,6 +12,7 @@ import {
 import "./index.css";
 import { supabase } from "./supabaseClient";
 import Reels from "./Reels";
+import Chat from "./Chat";
 
 /* ================= Helpers ================= */
 function formatViews(num) {
@@ -509,24 +510,6 @@ function App() {
     const t = setInterval(ping, 60000);
     return () => clearInterval(t);
   }, [user]);
-
-  useEffect(() => {
-    if (page !== "chat" || !chatWith || !user) return;
-    loadChat(chatWith.id);
-    loadChatSettings(chatWith.id);
-    const timer = setInterval(async () => {
-      loadChat(chatWith.id);
-      const { data } = await supabase.from("typing_status")
-        .select("is_typing, updated_at")
-        .eq("user_id", chatWith.id).eq("chat_with", user.id).maybeSingle();
-      if (data) {
-        const fresh = new Date(data.updated_at).getTime() > Date.now() - 5000;
-        setTyping(userSettings.send_typing && data.is_typing && fresh);
-      } else setTyping(false);
-    }, 2500);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line
-  }, [page, chatWith, user, userSettings.send_typing]);
 
   useEffect(() => {
     if (endRef.current) endRef.current.scrollIntoView({ behavior: "smooth" });
@@ -1290,12 +1273,6 @@ function App() {
   };
 
   const openChat = async (p) => {
-    // Locked चैट? PIN माँगो
-    const { data: cs } = await supabase.from("chat_settings")
-      .select("*").or(`and(user_a.eq.${user.id},user_b.eq.${p.id}),and(user_a.eq.${p.id},user_b.eq.${user.id})`).maybeSingle();
-    if (cs?.locked) {
-      setChatLockPrompt(p); setPinEntry(""); return;
-    }
     setChatWith(p); setChatMsgs([]); setChatText(""); setChatImage(null);
     setOpenMenu(null); go("chat");
   };
@@ -2704,202 +2681,9 @@ function App() {
 
         {/* CHAT SCREEN */}
         {page === "chat" && chatWith && (
-          <main style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 600, display: "flex", flexDirection: "column" }}>
-            {/* Chat Header */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
-              <button onClick={() => go("matches")} style={{ background: "transparent", border: "none", color: "var(--text)" }}><ArrowLeft size={24} /></button>
-              <Avatar url={chatWith.avatar_url} size={38} ring onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
-              <div style={{ textAlign: "left", flex: 1 }}>
-                <b style={{ fontSize: 15 }}>{chatWith.username || chatWith.name || "chat"}</b>
-                <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                  {typing ? <span style={{ color: "var(--blue)" }}>typing...</span> : (onlineIds.includes(chatWith.id) ? "Active now" : "Offline")}
-                </div>
-              </div>
-              <button onClick={() => setShowDisappearMenu(!showDisappearMenu)} title="Disappearing timer" style={{ background: "transparent", border: "none", color: "var(--text)" }}>
-                <Clock size={20} />
-              </button>
-              <button onClick={() => setOpenMenu(openMenu === "chat" ? null : "chat")} style={{ background: "transparent", border: "none", color: "var(--text)" }}>
-                <MoreHorizontal size={22} />
-              </button>
-              {openMenu === "chat" && (
-                <div style={{ position: "absolute", right: 14, top: 54, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 6, zIndex: 700 }}>
-                  <button onClick={() => { updateChatSetting({ locked: true, pin_hash: "1234" }); setOkMsg("Chat locked (PIN: 1234 demo)"); setOpenMenu(null); }} style={menuBtnStyle}><Lock size={16} /> Lock Chat</button>
-                  <button onClick={() => { reportUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Flag size={16} /> Report</button>
-                  <button onClick={() => { blockUser(chatWith); setOpenMenu(null); }} style={menuBtnStyle}><Ban size={16} /> Block</button>
-                </div>
-              )}
-            </div>
-
-            {/* Disappearing Timer Sheet */}
-            {showDisappearMenu && (
-              <div style={{ position: "absolute", right: 14, top: 54, background: "var(--surface)", borderRadius: 10, boxShadow: "0 2px 12px var(--shadow)", padding: 8, zIndex: 750, minWidth: 180 }}>
-                <b style={{ fontSize: 12, padding: "4px 8px", display: "block", color: "var(--muted)" }}>Disappearing messages</b>
-                {[{ label: "Off", v: 0 }, { label: "10 seconds", v: 10 }, { label: "1 day", v: 86400 }, { label: "1 week", v: 604800 }].map(opt => (
-                  <button key={opt.v} onClick={() => { updateChatSetting({ disappear_seconds: opt.v }); setShowDisappearMenu(false); }}
-                    style={{ ...menuBtnStyle, fontWeight: chatSettings.disappear_seconds === opt.v ? 700 : 400 }}>
-                    {opt.label} {chatSettings.disappear_seconds === opt.v ? "✓" : ""}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Pinned Message Banner */}
-            {pinnedMsg && (
-              <div style={{ padding: "6px 14px", background: "var(--btn-gray)", fontSize: 12, display: "flex", alignItems: "center", gap: 8 }}>
-                <Pin size={14} /> <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pinnedMsg.body}</span>
-                <button onClick={async () => { await supabase.from("messages").update({ pinned: false }).eq("id", pinnedMsg.id); loadChat(chatWith.id); }} style={{ background: "transparent", border: "none", color: "var(--muted)" }}><X size={14} /></button>
-              </div>
-            )}
-
-            {message && <div style={{ padding: "6px 14px" }}>{message}</div>}
-
-            {/* Chat Messages */}
-            <div style={{ flex: 1, overflowY: "auto", padding: "16px 14px", background: "var(--bg)" }}>
-              <div style={{ textAlign: "center", marginBottom: 18 }}>
-                <Avatar url={chatWith.avatar_url} size={84} onClick={() => chatWith.avatar_url && setFullImage(chatWith.avatar_url)} />
-                <div style={{ fontWeight: 700, marginTop: 8, fontSize: 16 }}>{chatWith.username || chatWith.name}</div>
-                <div style={{ color: "var(--muted)", fontSize: 13, marginBottom: 10 }}>@{chatWith.username || "user"}</div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                  <button className="ig-edit-btn" onClick={() => openUserProfile(chatWith)}>View profile</button>
-                  {chatWith.id !== user.id && (
-                    !following.includes(chatWith.id) ? (
-                      <button className="start" onClick={() => followUser(chatWith.id)}>Follow</button>
-                    ) : (
-                      <button className="ig-edit-btn" onClick={() => unfollowUser(chatWith.id)}>Following</button>
-                    )
-                  )}
-                </div>
-              </div>
-
-              {chatMsgs.map((m) => {
-                const isMine = m.sender === user.id;
-                const isRead = readMsgIds.includes(m.id);
-                const isDeleted = m.deleted_for_all;
-                const replySrc = m.reply_to_id ? chatMsgs.find(x => x.id === m.reply_to_id) : null;
-                return (
-                  <div key={m.id} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start", margin: "6px 0" }}
-                    onDoubleClick={() => setMsgMenu(m)}>
-                    <div style={{ maxWidth: "78%", textAlign: "left" }}>
-                      {replySrc && !isDeleted && (
-                        <div style={{ background: "var(--btn-gray)", borderRadius: 8, padding: "4px 8px", fontSize: 11, marginBottom: 2, borderLeft: "3px solid var(--blue)" }}>
-                          <b>Reply:</b> {replySrc.body?.slice(0, 50)}
-                        </div>
-                      )}
-                      {isDeleted ? (
-                        <span style={{ display: "inline-block", background: "var(--btn-gray)", color: "var(--muted)", padding: "8px 12px", borderRadius: 18, fontSize: 13, fontStyle: "italic" }}>
-                          This message was deleted
-                        </span>
-                      ) : m.image_url ? (
-                        <div style={{ position: "relative" }}>
-                          {m.view_once && !viewOnceRevealed[m.id] ? (
-                            <button className="ig-edit-btn" onClick={async () => {
-                              setViewOnceRevealed(prev => ({ ...prev, [m.id]: true }));
-                              await supabase.from("messages").update({ viewed: true }).eq("id", m.id);
-                            }}>👁️ View Once Photo (Tap)</button>
-                          ) : (
-                            <img src={m.image_url} alt="chat" onClick={() => setFullImage(m.image_url)} style={{ width: "100%", borderRadius: 14, cursor: "pointer", opacity: m.view_once ? 0.9 : 1 }} />
-                          )}
-                          {m.view_once && <div style={{ fontSize: 10, color: "var(--muted-2)" }}>View once</div>}
-                        </div>
-                      ) : (
-                        <span style={{ display: "inline-block", background: isMine ? "var(--blue)" : "var(--btn-gray)", color: isMine ? "#fff" : "var(--text)", padding: "9px 13px", borderRadius: 18, fontSize: 15 }}>
-                          {m.body}
-                        </span>
-                      )}
-
-                      {/* Reactions */}
-                      {m.reactions && Object.values(m.reactions).length > 0 && (
-                        <div style={{ fontSize: 14, marginTop: 2 }}>
-                          {Object.values(m.reactions).map((r, i) => <span key={i}>{r} </span>)}
-                        </div>
-                      )}
-
-                      {!isDeleted && (
-                        <div style={{ fontSize: 10, color: "var(--muted-2)", marginTop: 2, display: "flex", alignItems: "center", gap: 4, justifyContent: isMine ? "flex-end" : "flex-start" }}>
-                          <span>{timeAgo(m.created_at)}</span>
-                          {isMine && userSettings.show_read_receipts && (isRead ? <CheckCheck size={14} color="var(--blue)" /> : <Check size={14} color="var(--muted)" />)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-              <div ref={endRef} />
-            </div>
-
-            {/* Reply Preview */}
-            {replyTarget && (
-              <div style={{ padding: "6px 14px", background: "var(--btn-gray)", display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><b>Replying:</b> {replyTarget.body}</span>
-                <button onClick={() => setReplyTarget(null)} style={{ background: "transparent", border: "none", color: "var(--text)" }}><X size={14} /></button>
-              </div>
-            )}
-
-            {/* Input Bar */}
-            <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", borderTop: "1px solid var(--border)" }}>
-              <label style={{ cursor: "pointer", display: "flex", alignItems: "center", color: "var(--text)" }}>
-                <Camera size={24} />
-                <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => setChatImage(e.target.files[0])} />
-              </label>
-              <button onClick={() => setViewOnceMode(!viewOnceMode)} title="View once" style={{ background: viewOnceMode ? "var(--blue)" : "transparent", border: "none", color: viewOnceMode ? "#fff" : "var(--text)", borderRadius: 8, padding: "4px 8px", fontSize: 11 }}>
-                👁️
-              </button>
-              {chatImage && <button className="start" style={{ padding: "4px 10px" }} onClick={sendImage} disabled={chatUploading}>{chatUploading ? "..." : "Send"}</button>}
-              <div style={{ flex: 1, display: "flex", alignItems: "center", background: "var(--btn-gray)", borderRadius: 22, padding: "4px 12px" }}>
-                <input type="text" placeholder="Message..." value={chatText}
-                  style={{ flex: 1, border: "none", background: "transparent", padding: "8px 0", outline: "none", color: "var(--text)" }}
-                  onChange={(e) => { setChatText(e.target.value); setTypingStatus(e.target.value.trim() !== ""); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { sendMsg(); setTypingStatus(false); } }} />
-                <button style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 700 }} onClick={() => { sendMsg(); setTypingStatus(false); }}>Send</button>
-              </div>
-            </div>
-          </main>
-        )}
-
-        {/* MESSAGE LONG-PRESS MENU + DELETE CONFIRM MODAL + LOCK PIN MODAL */}
-        {msgMenu && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 3200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setMsgMenu(null)}>
-            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 14, width: "100%", maxWidth: 300 }} onClick={e => e.stopPropagation()}>
-              {/* Reaction bar */}
-              <div style={{ display: "flex", gap: 8, justifyContent: "space-between", marginBottom: 12, fontSize: 22 }}>
-                {["❤️", "🔥", "👍", "👎", "🥰", "👏", "😂"].map(emoji => (
-                  <button key={emoji} onClick={() => reactToMessage(msgMenu, emoji)} style={{ background: "transparent", border: "none", fontSize: 22 }}>{emoji}</button>
-                ))}
-              </div>
-              <button onClick={() => { setReplyTarget(msgMenu); setMsgMenu(null); }} style={menuBtnStyle}><ArrowLeft size={16} /> Reply</button>
-              <button onClick={() => copyMessage(msgMenu)} style={menuBtnStyle}><Copy size={16} /> Copy</button>
-              <button onClick={() => pinMessage(msgMenu)} style={menuBtnStyle}><Pin size={16} /> Pin</button>
-              <button onClick={() => { setMsgDeleteConfirm(msgMenu); setMsgMenu(null); }} style={{ ...menuBtnStyle, color: "var(--red)" }}><Trash2 size={16} /> Delete</button>
-            </div>
-          </div>
-        )}
-
-        {msgDeleteConfirm && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 3300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setMsgDeleteConfirm(null)}>
-            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 340 }} onClick={e => e.stopPropagation()}>
-              <h3 style={{ margin: "0 0 8px" }}>Delete message</h3>
-              <p style={{ fontSize: 14, color: "var(--muted)" }}>Are you sure you want to delete this message?</p>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, margin: "12px 0" }}>
-                <input type="checkbox" id="delForAll" />
-                Also delete for {chatWith?.username || chatWith?.name || "them"}
-              </label>
-              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                <button onClick={() => setMsgDeleteConfirm(null)} style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 600 }}>Cancel</button>
-                <button onClick={() => deleteMessageConfirm(document.getElementById("delForAll")?.checked)} style={{ background: "transparent", border: "none", color: "var(--red)", fontWeight: 600 }}>Delete</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {chatLockPrompt && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 3400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={() => setChatLockPrompt(null)}>
-            <div style={{ background: "var(--surface)", borderRadius: 16, padding: 18, width: "100%", maxWidth: 320 }} onClick={e => e.stopPropagation()}>
-              <h3>Locked Chat</h3>
-              <p style={{ fontSize: 13, color: "var(--muted)" }}>Enter 4-digit PIN to unlock</p>
-              <input type="password" maxLength={4} value={pinEntry} onChange={e => setPinEntry(e.target.value)} style={{ textAlign: "center", letterSpacing: 8, fontSize: 20, marginBottom: 10 }} />
-              <button className="start" style={{ width: "100%" }} onClick={verifyChatPin}>Unlock</button>
-            </div>
-          </div>
+          <Chat key={chatWith.id} user={user} peer={chatWith} settings={userSettings}
+            online={onlineIds.includes(chatWith.id)} onBack={() => { loadUnreadCount(); go("matches"); }}
+            onProfile={openUserProfile} onImage={setFullImage} onReport={reportUser} onBlock={blockUser} />
         )}
 
         {/* SHARE BOTTOM SHEET */}
