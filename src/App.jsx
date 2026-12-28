@@ -2509,17 +2509,14 @@ function App() {
         {/* REELS FULLSCREEN */}
         {page === "reels" && (
           <div style={{ position: "fixed", inset: 0, background: "#000", zIndex: 500 }}>
-            <ReelsFullScreen
-              reels={reels} user={user} me={me} reelLikes={reelLikes} reelLikedByMe={reelLikedByMe}
-              savedReelIds={savedReelIds} following={following}
-              onLike={toggleReelLike} onSave={toggleSaveReel} onShare={(r) => openShareSheet({ type: "reel", reel: r })} onComment={openReelComments}
-              reelCommentsMap={reelCommentsMap}
-              reelCommentText={reelCommentText} setReelCommentText={setReelCommentText} addReelComment={addReelComment}
+            <Reels
+              reels={reels} user={user} filters={VIDEO_FILTERS} busy={busy} go={go}
+              onBack={() => go("home")}
+              onOpenUpload={() => { go("profile"); setCreateSheetOpen(true); }}
+              onShare={(r) => openShareSheet({ type: "reel", reel: r })}
               onFollow={followUser} onUnfollow={unfollowUser} onOpenProfile={openUserProfile}
               onDelete={deleteReel} onReport={reportUser} onBlock={blockUser}
-              openMenu={openMenu} setOpenMenu={setOpenMenu} busy={busy}
-              onTrackView={trackReelView} onBack={() => go("home")}
-              onOpenUpload={() => { setCreateSheetOpen(true); go("profile"); }}
+              onTrackView={trackReelView}
             />
           </div>
         )}
@@ -3323,7 +3320,13 @@ function App() {
               <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Privacy Policy</div>
               <ChevronRight size={18} color="var(--muted)" />
             </div>
-
+			<button className="ig-edit-btn" style={{ width: "100%", marginTop: 14 }} onClick={async () => {
+  const url = window.location.origin;
+  try {
+    if (navigator.share) await navigator.share({ title: "Love Junction", text: "Join me on Love Junction!", url });
+    else { await navigator.clipboard.writeText(url); setOkMsg("Link copied!"); }
+  } catch {}
+}}><Share2 size={16} /> Share app</button>
             <div
               style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               onClick={() => navigate("/terms")}
