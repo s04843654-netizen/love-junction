@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import "./index.css";
 import { supabase } from "./supabaseClient";
+import Reels from "./Reels";
 
 /* ================= Helpers ================= */
 function formatViews(num) {
