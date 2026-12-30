@@ -8,7 +8,7 @@ const EMOJI = ["😀","😂","🥰","😍","😎","😢","😡","👍","👏","�
 const time = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const label = (m) => m.body || m.file_name || (m.image_url ? "Photo" : m.file_type === "audio" ? "Voice message" : m.file_type || "Shared post");
 
-// फ़ोटो को 1280px JPEG बनाकर छोटा करता है
+// Compresses photos into 1280px JPEGs
 async function shrink(file) {
   if (!/image\/(jpeg|png|webp)/.test(file.type)) return file;
   const img = await createImageBitmap(file);
@@ -45,7 +45,7 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
 
   const load = async () => {
     const { data, error } = await supabase.from("messages").select("*").or(thread)
-      .order("created_at", { ascending: false }).limit(200); // सबसे नए 200
+      .order("created_at", { ascending: false }).limit(200); // The 200 most recent messages
     if (error) return setError(error.message);
     const list = data.reverse().filter((m) => !m.deleted_for_me?.includes(user.id) && !(m.expires_at && new Date(m.expires_at) < new Date()));
     setMsgs(list);
@@ -73,7 +73,7 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
       const { data } = await supabase.from("typing_status").select("is_typing, updated_at").eq("user_id", peer.id).eq("chat_with", user.id).maybeSingle();
       setTyping(!!data?.is_typing && Date.now() - new Date(data.updated_at) < 5000);
     }, 3000);
-    const slow = setInterval(load, 15000); // ticks और disappearing के लिए
+    const slow = setInterval(load, 15000); // For message status updates and disappearing messages
     return () => { supabase.removeChannel(ch); clearInterval(poll); clearInterval(slow); };
     // eslint-disable-next-line
   }, [peer.id]);
@@ -115,13 +115,13 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
     setBusy(true); setError("");
     try {
       const file = await shrink(original);
-      if (file.size > MAX) return setError("50 MB से बड़ी फ़ाइल नहीं भेज सकते।");
+      if (file.size > MAX) return setError("Files larger than 50 MB cannot be sent.");
       const type = kind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file");
       const path = `${user.id}/${Date.now()}.${file.name.split(".").pop()}`;
       if (!check(await supabase.storage.from("chat_media").upload(path, file))) return;
       const url = supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
       if (await insert({ body: "", file_url: url, file_type: type, file_name: type === "file" ? file.name : null, view_once: !!sheet?.once && (type === "image"), reply_to_id: reply?.id || null })) { setReply(null); load(); }
-    } catch (e) { setError("फ़ाइल नहीं भेजी जा सकी: " + e.message); }
+    } catch (e) { setError("Could not send file: " + e.message); }
     finally { setBusy(false); setSheet(null); }
   };
 
@@ -138,10 +138,10 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
         upload(new File(parts, "voice." + ext, { type: r.mimeType }), "audio");
       };
       r.start(); setRec(r);
-    } catch { setError("Voice message के लिए mic की अनुमति दें।"); }
+    } catch { setError("Allow microphone access to send a voice message."); }
   };
 
-  // Swipe = reply, देर तक दबाना या right-click = menu
+  // Swipe to reply; long-press or right-click to open the menu
   const down = (e, m) => {
     press.current = { x: e.clientX, y: e.clientY, t: setTimeout(() => setSheet({ type: "menu", msg: m }), 450) };
   };
@@ -168,13 +168,13 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
   };
 
   const content = (m) => {
-    if (m.deleted_for_all) return <i>यह message delete कर दिया गया</i>;
+    if (m.deleted_for_all) return <i>This message was deleted</i>;
     const url = m.file_url || m.image_url;
     const kind = m.file_type || (m.image_url ? "image" : null);
     if (m.view_once && url) {
       if (m.sender === user.id) return <i>View once photo</i>;
-      if (m.viewed) return <i>Photo देखी जा चुकी है</i>;
-      return <button onClick={() => { onImage(url); patch(m, { viewed: true }); }}>👁 एक बार देखें</button>;
+      if (m.viewed) return <i>Photo has already been viewed</i>;
+      return <button onClick={() => { onImage(url); patch(m, { viewed: true }); }}>👁 View once</button>;
     }
     if (kind === "image") return <img src={url} alt="photo" onClick={() => onImage(url)} />;
     if (kind === "video") return <video src={url} controls playsInline preload="metadata" />;
@@ -203,7 +203,7 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
         <button onClick={() => setSheet({ type: "timer" })} aria-label="Disappearing messages"><Clock size={20} /></button>
         <button onClick={() => setSheet({ type: "more" })} aria-label="More"><MoreVertical size={20} /></button>
       </header>
-      {query !== null && <input type="text" autoFocus placeholder="इस chat में खोजें" value={query} onChange={(e) => setQuery(e.target.value)} />}
+      {query !== null && <input type="text" autoFocus placeholder="Search this chat" value={query} onChange={(e) => setQuery(e.target.value)} />}
       {pinned && <div className="lj-strip"><span>📌 {label(pinned)}</span><button onClick={() => patch(pinned, { pinned: false })}><X size={14} /></button></div>}
 
       <div className="lj-list">
@@ -234,7 +234,7 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
       )}
       <div className="lj-input">
         <button onClick={() => setSheet({ type: "emoji" })} aria-label="Emoji"><Smile /></button>
-        <textarea rows={1} placeholder={busy ? "भेज रहे हैं..." : rec ? "Recording..." : "Message"} value={text} onChange={(e) => type(e.target.value)}
+        <textarea rows={1} placeholder={busy ? "Sending..." : rec ? "Recording..." : "Message"} value={text} onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button onClick={() => setSheet({ type: "attach", once: false })} aria-label="Attach"><Paperclip /></button>
         {text.trim()
@@ -254,19 +254,19 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
                 {!s.view_once && !s.expires_at && <button onClick={() => openForward(s)}>Forward</button>}
                 <button onClick={() => patch(s, { pinned: !s.pinned })}>{s.pinned ? "Unpin" : "Pin"}</button>
               </>}
-              <button onClick={() => patch(s, { deleted_for_me: [...(s.deleted_for_me || []), user.id] })}>मेरे लिए delete करें</button>
-              {s.sender === user.id && <button onClick={() => patch(s, { deleted_for_all: true, body: "", image_url: null, file_url: null, shared_preview: null, pinned: false })}>सबके लिए delete करें</button>}
+              <button onClick={() => patch(s, { deleted_for_me: [...(s.deleted_for_me || []), user.id] })}>Delete for me</button>
+              {s.sender === user.id && <button onClick={() => patch(s, { deleted_for_all: true, body: "", image_url: null, file_url: null, shared_preview: null, pinned: false })}>Delete for everyone</button>}
             </>}
             {sheet.type === "forward" && (people.length ? people.map((p) => (
               <button key={p.id} onClick={() => act(() => insert({ body: s.body, image_url: s.image_url, file_url: s.file_url, file_type: s.file_type, file_name: s.file_name, shared_preview: s.shared_preview, shared_type: s.shared_type, forwarded_from: s.sender }, p.id))}>{p.username || p.name}</button>
-            )) : <p>Forward करने के लिए पहले किसी को follow करें।</p>)}
+            )) : <p>Follow someone first to forward a message.</p>)}
             {sheet.type === "emoji" && EMOJI.map((x) => <span key={x} style={{ fontSize: 30, padding: 6, cursor: "pointer" }} onClick={() => type(text + x)}>{x}</span>)}
             {sheet.type === "attach" && <>
-              <label><input type="checkbox" checked={sheet.once} onChange={(e) => setSheet({ ...sheet, once: e.target.checked })} /> Photo एक बार देखने वाली हो</label>
+              <label><input type="checkbox" checked={sheet.once} onChange={(e) => setSheet({ ...sheet, once: e.target.checked })} /> Make this a view-once photo</label>
               <p><input type="file" disabled={busy} onChange={(e) => upload(e.target.files[0])} /></p>
-              <small>Photo, video या file, 50 MB तक</small>
+              <small>Photo, video, or file up to 50 MB</small>
             </>}
-            {sheet.type === "timer" && [["Off", 0], ["1 दिन", 86400], ["1 हफ़्ता", 604800]].map(([n, v]) => <button key={v} onClick={() => setDisappear(v)}>{n}{timer === v ? " ✓" : ""}</button>)}
+            {sheet.type === "timer" && [["Off", 0], ["1 day", 86400], ["1 week", 604800]].map(([n, v]) => <button key={v} onClick={() => setDisappear(v)}>{n}{timer === v ? " ✓" : ""}</button>)}
             {sheet.type === "more" && <>
               <button onClick={() => { setSheet(null); onReport(peer); }}>Report</button>
               <button onClick={() => { setSheet(null); onBlock(peer); }}>Block</button>
