@@ -12,6 +12,7 @@ import {
 import "./index.css";
 import { supabase } from "./supabaseClient";
 import Reels from "./Reels";
+import ReelMusic from "./ReelMusic";
 import Chat from "./Chat";
 
 /* ================= Helpers ================= */
@@ -310,6 +311,27 @@ function App() {
   const [editorMusicUrl, setEditorMusicUrl] = useState("");
   const [editorMusicCategory, setEditorMusicCategory] = useState("For you");
   const [editorMusicSearch, setEditorMusicSearch] = useState("");
+  const [jamTracks, setJamTracks] = useState([]);
+  useEffect(() => {
+    if (editorTool !== "music") return;
+    const t = setTimeout(async () => {
+      const q = new URLSearchParams({
+        client_id: import.meta.env.VITE_JAMENDO_ID, format: "json", limit: "30",
+        order: "popularity_total", ccnc: "false", ccnd: "false", ccsa: "false",
+      });
+      if (editorMusicSearch) q.set("search", editorMusicSearch);
+      try {
+        const data = await (await fetch("https://api.jamendo.com/v3.0/tracks/?" + q)).json();
+        if (data.headers.status !== "success") return setMsg(data.headers.error_message);
+        setJamTracks(data.results.map((x) => ({
+          id: x.id, title: x.name + " - " + x.artist_name + " (Jamendo)", artist: x.artist_name,
+          duration: Math.floor(x.duration / 60) + ":" + String(x.duration % 60).padStart(2, "0"),
+          reels: "Jamendo", url: x.audio + "#" + x.id,
+        })));
+      } catch { setMsg("Songs could not load."); }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [editorTool, editorMusicSearch]);
   const [editorOriginalVol, setEditorOriginalVol] = useState(100);
   const [editorMusicVol, setEditorMusicVol] = useState(80);
   const [editorTextOverlay, setEditorTextOverlay] = useState("");
@@ -976,7 +998,7 @@ function App() {
     else setFeedLoadingMore(true);
     setMsg("");
     const { data, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at, views, post_type, audience")
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type, audience, music_title, music_url")
       .order("created_at", { ascending: false })
       .range(reset ? 0 : feedPosts.length, (reset ? 0 : feedPosts.length) + 19);
     if (error) { setBusy(false); setFeedLoadingMore(false); return setMsg(error.message); }
@@ -1629,7 +1651,7 @@ function App() {
   const loadPostView = async (pid) => {
     setBusy(true); setMsg("");
     const { data: p, error } = await supabase.from("posts")
-      .select("id, user_id, caption, image_url, location, created_at, views, post_type").eq("id", pid).single();
+      .select("id, user_id, caption, image_url, location, created_at, views, post_type, music_title, music_url").eq("id", pid).single();
     if (error || !p) { setBusy(false); setViewPost(null); return setMsg("Post not found."); }
     const { data: prof } = await supabase.from("profiles").select("id, name, username, display_name, avatar_url").eq("id", p.user_id).single();
     setViewPost({ ...p, profile: prof || {} });
@@ -2390,7 +2412,8 @@ function App() {
                     </div>
                   ) : null}
 
-                  <div style={{ padding: "8px 12px 12px" }}>
+                  {p.music_url && (<div style={{ padding: "6px 12px" }}><a href={"https://www.jamendo.com/track/" + p.music_url.split("#")[1]} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>♪ {p.music_title}</a><audio src={p.music_url} controls preload="none" style={{ width: "100%" }} /></div>)}
+<div style={{ padding: "8px 12px 12px" }}>
                     <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 6 }}>
                       <button onClick={() => toggleLike(p.id)} style={{ background: "transparent", border: "none", padding: 0 }}>
                         <Heart size={22} fill={liked ? "var(--red)" : "none"} color={liked ? "var(--red)" : "var(--text)"} />
@@ -2487,6 +2510,7 @@ function App() {
         {/* REELS FULLSCREEN */}
         {page === "reels" && (
           <div className="reels-frame">
+            <ReelMusic reels={reels} />
             <Reels
               reels={reels} user={user} filters={VIDEO_FILTERS} busy={busy} go={go}
               onBack={() => go("home")}
@@ -3007,7 +3031,8 @@ function App() {
                   {viewPost.location && <div style={{ fontSize: 12, color: "var(--muted)" }}>📍 {viewPost.location}</div>}
                   <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center", fontSize: 13, color: "var(--muted)" }}>
                     <span>❤️ {postLikes[viewPost.id] || 0} likes</span>
-                    {/* Public Post View में views नहीं दिखेंगे */}
+                    {viewPost.music_url && (<div style={{ padding: "6px 12px" }}><a href={"https://www.jamendo.com/track/" + viewPost.music_url.split("#")[1]} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>♪ {viewPost.music_title}</a><audio src={viewPost.music_url} controls preload="none" style={{ width: "100%" }} /></div>)}
+{/* Public Post View में views नहीं दिखेंगे */}
                     <span>{timeAgo(viewPost.created_at)}</span>
                   </div>
                 </div>
@@ -3792,7 +3817,7 @@ function App() {
                       <button key={cat} className={`editor-chip ${editorMusicCategory === cat ? "active" : ""}`} onClick={() => setEditorMusicCategory(cat)}>{cat}</button>
                     ))}
                   </div>
-                  {MUSIC_TRACKS.filter(t => (!editorMusicSearch || t.title.toLowerCase().includes(editorMusicSearch.toLowerCase()) || t.artist.toLowerCase().includes(editorMusicSearch.toLowerCase()))).map(tr => (
+                  {jamTracks.map(tr => (
                     <div key={tr.id} onClick={() => pickMusic(tr)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #2c2c2e", cursor: "pointer" }}>
                       <div style={{ width: 44, height: 44, borderRadius: 8, background: "linear-gradient(135deg,#6c3bf5,#ec4899)" }} />
                       <div style={{ flex: 1 }}>
@@ -4087,9 +4112,10 @@ function StoryViewer({
           ))}
 
           {/* Music badge */}
+          {currentItem.music_url && <audio key={currentItem.id} src={currentItem.music_url} autoPlay loop />}
           {currentItem.music_title && (
             <div style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,0.6)", color: "#fff", padding: "4px 10px", borderRadius: 12, fontSize: 11 }}>
-              ♪ {currentItem.music_title}
+              <a href={"https://www.jamendo.com/track/" + currentItem.music_url?.split("#")[1]} target="_blank" rel="noreferrer" style={{ color: "#fff" }}>♪ {currentItem.music_title}</a>
             </div>
           )}
         </div>
