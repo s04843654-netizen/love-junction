@@ -1467,16 +1467,15 @@ function App() {
     loadChat(chatWith.id);
   };
 
-  const sendImage = async () => {
+   const sendImage = async () => {
     if (!chatImage || !chatWith) return;
     setChatUploading(true); setMsg("");
 
     const ext = chatImage.name.split(".").pop();
     const path = user.id + "/chat-" + Date.now() + "." + ext;
-    const { error: upErr } = await supabase.storage.from("chat_images").upload(path, chatImage);
-    if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
 
-    const { data: pub } = supabase.storage.from("chat_images").getPublicUrl(path);
+    const { error: upErr } = await supabase.storage.from("chat_media").upload(path, chatImage);
+    if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
 
     let expires_at = null;
     if (chatSettings.disappear_seconds > 0) {
@@ -1490,7 +1489,8 @@ function App() {
       sender: user.id,
       receiver: chatWith.id,
       body: "",
-      image_url: pub.publicUrl,
+      file_url: path,
+      file_type: "image",
       view_once: viewOnceMode,
       expires_at,
       is_request: isRequest,
@@ -2294,12 +2294,12 @@ function App() {
     const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path);
     const mediaUrl = pub.publicUrl;
 
-    let voiceUrl = null;
+       let voiceUrl = null;
     if (editorAudioBlob) {
       const vPath = user.id + "/voice-" + Date.now() + ".webm";
-      const { error: vErr } = await supabase.storage.from("chat_images").upload(vPath, editorAudioBlob);
+      const { error: vErr } = await supabase.storage.from("reels").upload(vPath, editorAudioBlob);
       if (!vErr) {
-        const { data: vPub } = supabase.storage.from("chat_images").getPublicUrl(vPath);
+        const { data: vPub } = supabase.storage.from("reels").getPublicUrl(vPath);
         voiceUrl = vPub.publicUrl;
       }
     }

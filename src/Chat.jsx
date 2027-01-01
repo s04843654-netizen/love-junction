@@ -6,9 +6,9 @@ import "./Chat.css";
 const MAX = 50 * 1024 * 1024;
 const EMOJI = ["😀","😂","🥰","😍","😎","😢","😡","👍","👏","🙏","🔥","❤️","💯","🎉","✨","🌸"];
 const time = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const label = (m) => m.body || m.file_name || (m.image_url ? "Photo" : m.file_type === "audio" ? "Voice message" : m.file_type || "Shared post");
+const label = (m) => m.body || m.file_name || (m.image_url || m.file_type === "image" ? "Photo" : m.file_type === "audio" ? "Voice message" : m.file_type || "Shared post");
 
-// Compresses photos into 1280px JPEGs
+// Compress photo to 1280px JPEG
 async function shrink(file) {
   if (!/image\/(jpeg|png|webp)/.test(file.type)) return file;
   const img = await createImageBitmap(file);
@@ -22,9 +22,24 @@ async function shrink(file) {
   return blob && blob.size < file.size ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
 }
 
-export default function Chat({ user, peer, settings, online, onBack, onProfile, onImage, onReport, onBlock }) {
+function extractStoragePath(raw) {
+  if (!raw) return null;
+  if (!raw.startsWith("http")) return raw; // already a storage path
+  const markers = ["/chat_media/", "/chat_images/"];
+  for (const marker of markers) {
+    const idx = raw.indexOf(marker);
+    if (idx !== -1) {
+      return raw.slice(idx + marker.length).split("?")[0];
+    }
+  }
+  return null; // external URL
+}
+
+export default function Chat({ user, peer, settings = {}, online, onBack, onProfile, onImage, onReport, onBlock }) {
   const [msgs, setMsgs] = useState([]);
   const [read, setRead] = useState([]);
+  const [signedUrls, setSignedUrls] = useState({});
+  const pendingPaths = useRef(new Set());
   const draftKey = `lj_draft_${user.id}_${peer.id}`;
   const [text, setText] = useState(() => localStorage.getItem(draftKey) || "");
   const [reply, setReply] = useState(null);
@@ -43,9 +58,17 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
 
   const check = ({ error }) => { if (error) setError(error.message); return !error; };
 
+  const resolveUrl = (raw) => {
+    if (!raw) return "";
+    const path = extractStoragePath(raw);
+    if (path && signedUrls[path]) return signedUrls[path];
+    if (raw.startsWith("http")) return raw; // external or fallback
+    return ""; // waiting for signed URL
+  };
+
   const load = async () => {
     const { data, error } = await supabase.from("messages").select("*").or(thread)
-      .order("created_at", { ascending: false }).limit(200); // The 200 most recent messages
+      .order("created_at", { ascending: false }).limit(200);
     if (error) return setError(error.message);
     const list = data.reverse().filter((m) => !m.deleted_for_me?.includes(user.id) && !(m.expires_at && new Date(m.expires_at) < new Date()));
     setMsgs(list);
@@ -73,10 +96,38 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
       const { data } = await supabase.from("typing_status").select("is_typing, updated_at").eq("user_id", peer.id).eq("chat_with", user.id).maybeSingle();
       setTyping(!!data?.is_typing && Date.now() - new Date(data.updated_at) < 5000);
     }, 3000);
-    const slow = setInterval(load, 15000); // For message status updates and disappearing messages
+    const slow = setInterval(load, 15000);
     return () => { supabase.removeChannel(ch); clearInterval(poll); clearInterval(slow); };
     // eslint-disable-next-line
   }, [peer.id]);
+
+  // Generate signed URLs for private chat media
+  useEffect(() => {
+    const fetchSignatures = async () => {
+      const needed = [];
+      msgs.forEach((m) => {
+        const raws = [m.file_url, m.image_url].filter(Boolean);
+        raws.forEach((raw) => {
+          const path = extractStoragePath(raw);
+          if (!path || signedUrls[path] || pendingPaths.current.has(path)) return;
+          needed.push(path);
+        });
+      });
+      if (!needed.length) return;
+      needed.forEach((p) => pendingPaths.current.add(p));
+      const updates = {};
+      for (const path of needed) {
+        const { data, error } = await supabase.storage.from("chat_media").createSignedUrl(path, 60 * 60 * 6);
+        if (!error && data?.signedUrl) updates[path] = data.signedUrl;
+        pendingPaths.current.delete(path);
+      }
+      if (Object.keys(updates).length) {
+        setSignedUrls((prev) => ({ ...prev, ...updates }));
+      }
+    };
+    fetchSignatures();
+    // eslint-disable-next-line
+  }, [msgs]);
 
   useEffect(() => {
     const id = msgs[msgs.length - 1]?.id;
@@ -119,8 +170,18 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
       const type = kind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file");
       const path = `${user.id}/${Date.now()}.${file.name.split(".").pop()}`;
       if (!check(await supabase.storage.from("chat_media").upload(path, file))) return;
-      const url = supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
-      if (await insert({ body: "", file_url: url, file_type: type, file_name: type === "file" ? file.name : null, view_once: !!sheet?.once && (type === "image"), reply_to_id: reply?.id || null })) { setReply(null); load(); }
+      // Save path in DB (not public URL)
+      if (await insert({
+        body: "",
+        file_url: path,
+        file_type: type,
+        file_name: type === "file" ? file.name : null,
+        view_once: !!sheet?.once && (type === "image"),
+        reply_to_id: reply?.id || null
+      })) {
+        setReply(null);
+        load();
+      }
     } catch (e) { setError("Could not send file: " + e.message); }
     finally { setBusy(false); setSheet(null); }
   };
@@ -169,13 +230,15 @@ export default function Chat({ user, peer, settings, online, onBack, onProfile, 
 
   const content = (m) => {
     if (m.deleted_for_all) return <i>This message was deleted</i>;
-    const url = m.file_url || m.image_url;
+    const raw = m.file_url || m.image_url;
+    const url = resolveUrl(raw);
     const kind = m.file_type || (m.image_url ? "image" : null);
-    if (m.view_once && url) {
+    if (m.view_once && raw) {
       if (m.sender === user.id) return <i>View once photo</i>;
       if (m.viewed) return <i>Photo has already been viewed</i>;
       return <button onClick={() => { onImage(url); patch(m, { viewed: true }); }}>👁 View once</button>;
     }
+    if (!url) return <span style={{ color: "var(--muted)" }}>Loading media...</span>;
     if (kind === "image") return <img src={url} alt="photo" onClick={() => onImage(url)} />;
     if (kind === "video") return <video src={url} controls playsInline preload="metadata" />;
     if (kind === "audio") return <audio src={url} controls preload="metadata" />;
