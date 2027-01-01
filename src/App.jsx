@@ -180,6 +180,7 @@ function App() {
   /* ================= App States ================= */
   const [matchList, setMatchList] = useState([]);
   const [chatRequests, setChatRequests] = useState([]);
+  const [msgRequestsOpen, setMsgRequestsOpen] = useState(false);
   const [me, setMe] = useState({
     name: "", username: "", display_name: "", city: "", bio: "",
     gender: "", avatar_url: "", is_banned: false, is_private: false, note_text: "",
@@ -260,6 +261,8 @@ function App() {
   const [notifs, setNotifs] = useState([]);
   const [viewProfile, setViewProfile] = useState(null);
   const [viewProfilePosts, setViewProfilePosts] = useState([]);
+  const [viewProfileReels, setViewProfileReels] = useState([]);
+  const [viewProfileTab, setViewProfileTab] = useState("grid");
   const [viewProfileFollowers, setViewProfileFollowers] = useState([]);
   const [viewProfileFollowing, setViewProfileFollowing] = useState([]);
   const [viewProfilePrivateLocked, setViewProfilePrivateLocked] = useState(false);
@@ -391,7 +394,7 @@ function App() {
   }, [okMsg, msg]);
 
   /* ================= Auth & Profile Sync ================= */
-    const ensureProfile = async (authUser) => {
+   const ensureProfile = async (authUser) => {
     if (!authUser) return false;
     try {
       const { data } = await supabase.from("profiles").select("id, is_banned").eq("id", authUser.id).maybeSingle();
@@ -402,11 +405,18 @@ function App() {
       }
       if (!data) {
         const meta = authUser.user_metadata || {};
-        const base = (meta.username || meta.name || authUser.email?.split("@")[0] || "user")
+        let base = (meta.username || meta.name || authUser.email?.split("@")[0] || "user")
           .toLowerCase().replace(/[^a-z0-9._]/g, "") || "user";
-        const uname = meta.username || (base + Math.floor(100 + Math.random() * 900)).slice(0, 20);
+        base = base.slice(0, 18);
+        let uname = base;
+        // Check unique username
+        for (let i = 0; i < 5; i++) {
+          const { data: exists } = await supabase.from("profiles").select("id").ilike("username", uname).maybeSingle();
+          if (!exists) break;
+          uname = base + Math.floor(100 + Math.random() * 900);
+        }
         const ageVal = meta.dob ? calculateAge(meta.dob) : (meta.age || null);
-        await supabase.from("profiles").insert({
+        const { error: insErr } = await supabase.from("profiles").insert({
           id: authUser.id,
           name: meta.name || base,
           display_name: meta.name || base,
@@ -415,6 +425,18 @@ function App() {
           age: ageVal,
           avatar_url: meta.avatar_url || "",
         });
+        if (insErr && insErr.code === "23505") {
+          uname = base + Math.floor(1000 + Math.random() * 9000);
+          await supabase.from("profiles").insert({
+            id: authUser.id,
+            name: meta.name || base,
+            display_name: meta.name || base,
+            username: uname,
+            dob: meta.dob || null,
+            age: ageVal,
+            avatar_url: meta.avatar_url || "",
+          });
+        }
       }
       await supabase.from("user_settings").upsert({ user_id: authUser.id }, { onConflict: "user_id" });
       return true;
@@ -807,11 +829,20 @@ function App() {
     });
   };
 
-  const saveProfile = async () => {
+   const saveProfile = async () => {
     setBusy(true); setMsg(""); setOkMsg("");
     const uname = me.username.trim().toLowerCase().replace(/\s+/g, "");
-    if (uname && !/^[a-z0-9._]+$/.test(uname)) {
-      setBusy(false); return setMsg("Username can use only letters, numbers, dot or underscore.");
+    if (uname && !/^[a-z0-9._]{3,20}$/.test(uname)) {
+      setBusy(false);
+      return setMsg("Username 3-20 chars (letters, numbers, dot or underscore only).");
+    }
+    if (uname) {
+      const { data: taken } = await supabase.from("profiles")
+        .select("id").ilike("username", uname).neq("id", user.id).maybeSingle();
+      if (taken) {
+        setBusy(false);
+        return setMsg("Username already taken. Choose another.");
+      }
     }
     const payload = {
       name: me.name.trim(), display_name: me.display_name.trim(),
@@ -825,7 +856,10 @@ function App() {
       error = retry.error;
     }
     setBusy(false);
-    if (error) return setMsg(error.message);
+    if (error) {
+      if (error.code === "23505") return setMsg("Username already taken. Choose another.");
+      return setMsg(error.message);
+    }
     setOkMsg("Profile updated successfully!");
     setEditProfile(false); loadProfile();
   };
@@ -1188,8 +1222,9 @@ function App() {
   };
 
   /* ================= Follow / Unfollow (Private uses Request) ================= */
-   const followUser = async (otherId) => {
-    if (!user || !otherId) return;
+  const followUser = async (otherId) => {
+    if (!user || !otherId || otherId === user.id) return;
+    if (following.includes(otherId)) return;
     try {
       const { data: prof } = await supabase.from("profiles").select("is_private").eq("id", otherId).maybeSingle();
       if (prof && prof.is_private) {
@@ -1198,24 +1233,46 @@ function App() {
           { onConflict: "requester_id,target_id" }
         );
         if (error) return setMsg("Request failed: " + error.message);
-        await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow_request", body: "sent you a follow request" });
+        await supabase.from("notifications").insert({
+          user_id: otherId, actor_id: user.id, type: "follow_request", body: "sent you a follow request"
+        });
+        setViewProfileRequested(true);
         setOkMsg("Follow request sent.");
-        return;
+      } else {
+        const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
+        if (error && error.code !== "23505") return setMsg("Follow failed: " + error.message);
+        await supabase.from("notifications").insert({
+          user_id: otherId, actor_id: user.id, type: "follow", body: "started following you"
+        });
+        setFollowing(prev => prev.includes(otherId) ? prev : [...prev, otherId]);
+        if (viewProfile && viewProfile.id === otherId) {
+          setViewProfileFollowers(prev => prev.includes(user.id) ? prev : [...prev, user.id]);
+        }
+        setOkMsg("Followed!");
       }
-      const { error } = await supabase.from("follows").insert({ follower: user.id, following: otherId });
-      if (error && error.code !== "23505") return setMsg(error.message);
-      await supabase.from("notifications").insert({ user_id: otherId, actor_id: user.id, type: "follow", body: "started following you" });
-      setOkMsg("Followed!");
-      loadFollowing();
+      await loadFollowing();
     } catch (e) {
       setMsg("Follow error: " + e.message);
     }
   };
 
   const unfollowUser = async (otherId) => {
-    const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
-    if (error) return setMsg(error.message);
-    loadFollowing();
+    if (!user || !otherId) return;
+    try {
+      // Remove any pending request or follow
+      await supabase.from("follow_requests").delete().eq("requester_id", user.id).eq("target_id", otherId);
+      const { error } = await supabase.from("follows").delete().eq("follower", user.id).eq("following", otherId);
+      if (error) return setMsg(error.message);
+      setFollowing(prev => prev.filter(id => id !== otherId));
+      if (viewProfile && viewProfile.id === otherId) {
+        setViewProfileFollowers(prev => prev.filter(id => id !== user.id));
+        setViewProfileRequested(false);
+      }
+      setOkMsg("Unfollowed.");
+      await loadFollowing();
+    } catch (e) {
+      setMsg(e.message);
+    }
   };
 
   const loadFollowing = async () => {
@@ -1236,6 +1293,31 @@ function App() {
   };
 
   /* ================= Chat / Messages (Private + Requests + Disappear + ViewOnce + Lock + Reactions) ================= */
+    const acceptMessageRequest = async (r) => {
+    try {
+      await supabase.from("messages").update({ is_request: false })
+        .eq("sender", r.id).eq("receiver", user.id).eq("is_request", true);
+      setOkMsg("Message request accepted.");
+      setMsgRequestsOpen(false);
+      await loadMatches();
+      openChat(r);
+    } catch (e) {
+      setMsg("Accept failed: " + e.message);
+    }
+  };
+
+  const deleteMessageRequest = async (r) => {
+    if (!window.confirm("Delete this message request?")) return;
+    try {
+      await supabase.from("messages").delete()
+        .eq("sender", r.id).eq("receiver", user.id).eq("is_request", true);
+      setOkMsg("Request deleted.");
+      loadMatches();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  };
+  
   const loadMatches = async () => {
     setBusy(true);
     await loadFollowing();
@@ -1363,11 +1445,24 @@ function App() {
     if (!text || !chatWith) return;
     const replyId = replyTarget?.id || null;
     setChatText(""); setReplyTarget(null); setMsg("");
+
     let expires_at = null;
-    if (chatSettings.disappear_seconds > 0) expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    if (chatSettings.disappear_seconds > 0) {
+      expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    }
+
+    const alreadyAccepted = matchList.some((m) => m.id === chatWith.id);
+    const isRequest = !alreadyAccepted && !following.includes(chatWith.id);
+
     const { error } = await supabase.from("messages").insert({
-      sender: user.id, receiver: chatWith.id, body: text, reply_to_id: replyId, expires_at
+      sender: user.id,
+      receiver: chatWith.id,
+      body: text,
+      reply_to_id: replyId,
+      expires_at,
+      is_request: isRequest,
     });
+
     if (error) return setMsg(error.message);
     loadChat(chatWith.id);
   };
@@ -1375,20 +1470,37 @@ function App() {
   const sendImage = async () => {
     if (!chatImage || !chatWith) return;
     setChatUploading(true); setMsg("");
+
     const ext = chatImage.name.split(".").pop();
     const path = user.id + "/chat-" + Date.now() + "." + ext;
     const { error: upErr } = await supabase.storage.from("chat_images").upload(path, chatImage);
     if (upErr) { setChatUploading(false); return setMsg("Upload failed: " + upErr.message); }
+
     const { data: pub } = supabase.storage.from("chat_images").getPublicUrl(path);
+
     let expires_at = null;
-    if (chatSettings.disappear_seconds > 0) expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    if (chatSettings.disappear_seconds > 0) {
+      expires_at = new Date(Date.now() + chatSettings.disappear_seconds * 1000).toISOString();
+    }
+
+    const alreadyAccepted = matchList.some((m) => m.id === chatWith.id);
+    const isRequest = !alreadyAccepted && !following.includes(chatWith.id);
+
     const { error: dbErr } = await supabase.from("messages").insert({
-      sender: user.id, receiver: chatWith.id, body: "", image_url: pub.publicUrl,
-      view_once: viewOnceMode, expires_at
+      sender: user.id,
+      receiver: chatWith.id,
+      body: "",
+      image_url: pub.publicUrl,
+      view_once: viewOnceMode,
+      expires_at,
+      is_request: isRequest,
     });
+
     setChatUploading(false);
     if (dbErr) return setMsg(dbErr.message);
-    setChatImage(null); setViewOnceMode(false); loadChat(chatWith.id);
+    setChatImage(null);
+    setViewOnceMode(false);
+    loadChat(chatWith.id);
   };
 
   const setTypingStatus = async (isTyping) => {
@@ -1614,34 +1726,45 @@ function App() {
   };
 
   /* ================= Other Profile (Private + Request) ================= */
-  const loadOtherProfile = async (uid) => {
+   const loadOtherProfile = async (uid) => {
     setBusy(true); setMsg(""); setViewProfilePrivateLocked(false); setViewProfileRequested(false);
-    const { data: prof, error } = await supabase.from("profiles").select("*").eq("id", uid).single();
-    if (error || !prof) { setBusy(false); setViewProfile(null); return setMsg("Profile not found."); }
-    setViewProfile(prof);
+    setViewProfileTab("grid");
+    try {
+      const { data: prof, error } = await supabase.from("profiles").select("*").eq("id", uid).single();
+      if (error || !prof) { setBusy(false); setViewProfile(null); return setMsg("Profile not found."); }
+      setViewProfile(prof);
 
-    const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
-    const { data: f2 } = await supabase.from("follows").select("follower").eq("following", uid);
-    setViewProfileFollowing((f1 || []).map((r) => r.following));
-    setViewProfileFollowers((f2 || []).map((r) => r.follower));
+      const { data: f1 } = await supabase.from("follows").select("following").eq("follower", uid);
+      const { data: f2 } = await supabase.from("follows").select("follower").eq("following", uid);
+      setViewProfileFollowing((f1 || []).map(r => r.following));
+      setViewProfileFollowers((f2 || []).map(r => r.follower));
 
-    const { data: myFollow } = await supabase.from("follows").select("following").eq("follower", user.id).eq("following", uid).maybeSingle();
-    const isFollowingThis = !!myFollow;
+      const { data: myFollow } = await supabase.from("follows").select("following").eq("follower", user.id).eq("following", uid).maybeSingle();
+      const isFollowingThis = !!myFollow;
 
-    // Check pending request
-    const { data: req } = await supabase.from("follow_requests").select("id, status").eq("requester_id", user.id).eq("target_id", uid).eq("status", "pending").maybeSingle();
-    setViewProfileRequested(!!req);
+      const { data: req } = await supabase.from("follow_requests").select("id, status")
+        .eq("requester_id", user.id).eq("target_id", uid).eq("status", "pending").maybeSingle();
+      setViewProfileRequested(!!req);
 
-    const isPrivate = prof.is_private === true;
-    const canView = !isPrivate || uid === user.id || isFollowingThis;
+      const isPrivate = prof.is_private === true;
+      const canView = !isPrivate || uid === user.id || isFollowingThis;
 
-    if (!canView) {
-      setViewProfilePrivateLocked(true);
-      setViewProfilePosts([]);
-    } else {
-      const { data: posts } = await supabase.from("posts").select("id, caption, image_url, location, created_at, views, post_type")
-        .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
-      setViewProfilePosts(posts || []);
+      if (!canView) {
+        setViewProfilePrivateLocked(true);
+        setViewProfilePosts([]);
+        setViewProfileReels([]);
+      } else {
+        const { data: posts } = await supabase.from("posts")
+          .select("id, caption, image_url, location, created_at, views, post_type")
+          .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
+        const { data: reelsData } = await supabase.from("reels")
+          .select("id, video_url, caption, created_at, views")
+          .eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
+        setViewProfilePosts(posts || []);
+        setViewProfileReels(reelsData || []);
+      }
+    } catch (e) {
+      setMsg(e.message);
     }
     setBusy(false);
   };
@@ -2629,33 +2752,19 @@ function App() {
               ))}
             </div>
 
-            {/* CHAT REQUESTS */}
-            {chatRequests.length > 0 && (
-              <div style={{ marginBottom: 16 }}>
-                <h4 style={{ margin: "0 0 8px" }}>Message Requests ({chatRequests.length})</h4>
-                {chatRequests.map((r) => (
-                  <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
-                    <Avatar url={r.avatar_url} size={46} />
-                    <div style={{ flex: 1 }}>
-                      <b>{r.username || r.name}</b>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>Wants to message you</div>
-                    </div>
-                    <button className="start" style={{ padding: "5px 12px", fontSize: 12 }} onClick={async () => {
-                      await supabase.from("messages").update({ is_request: false }).eq("sender", r.id).eq("receiver", user.id);
-                      loadMatches();
-                    }}>Accept</button>
-                    <button className="ig-edit-btn" style={{ padding: "5px 12px", fontSize: 12 }} onClick={async () => {
-                      await supabase.from("messages").delete().eq("sender", r.id).eq("receiver", user.id);
-                      loadMatches();
-                    }}>Ignore</button>
-                  </div>
-                ))}
-              </div>
-            )}
+           
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Messages</h3>
-              <span style={{ color: "var(--blue)", fontWeight: 600, fontSize: 14 }}>Requests</span>
+                            <button
+                onClick={() => setMsgRequestsOpen(true)}
+                style={{ background: "transparent", border: "none", color: "var(--blue)", fontWeight: 600, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+              >
+                Requests
+                {chatRequests.length > 0 && (
+                  <span style={{ background: "var(--red)", color: "#fff", fontSize: 11, borderRadius: 10, padding: "1px 6px" }}>{chatRequests.length}</span>
+                )}
+              </button>
             </div>
             {busy && <p>Loading...</p>}
             {!busy && matchList.length === 0 && <p style={{ color: "var(--muted)", fontSize: 14 }}>No messages yet.</p>}
@@ -2711,6 +2820,86 @@ function App() {
         )}
 
         {/* SHARE BOTTOM SHEET */}
+		        {/* MESSAGE REQUESTS PANEL (Instagram Style) */}
+        {msgRequestsOpen && (
+          <div style={{
+            position: "fixed", inset: 0, background: "var(--bg)",
+            zIndex: 2800, overflowY: "auto", padding: "16px 18px",
+            color: "var(--text)"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <button
+                onClick={() => setMsgRequestsOpen(false)}
+                style={{ background: "transparent", border: "none", color: "var(--text)", cursor: "pointer" }}
+              >
+                <ArrowLeft size={24} />
+              </button>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Requests</h2>
+            </div>
+
+            <p style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>
+              Message requests from people you don't follow. They won't know you've seen them unless you accept.
+            </p>
+
+            {chatRequests.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "60px 16px", color: "var(--muted)" }}>
+                <MessageCircle size={48} style={{ opacity: 0.5, marginBottom: 12 }} />
+                <h3 style={{ margin: "0 0 6px", color: "var(--text)" }}>No message requests</h3>
+                <p style={{ fontSize: 13 }}>When someone you don't follow messages you, it will appear here.</p>
+              </div>
+            ) : (
+              chatRequests.map((r) => {
+                const meta = chatMeta[r.id] || {};
+                return (
+                  <div key={r.id} style={{
+                    display: "flex", alignItems: "center", gap: 12,
+                    padding: "12px 0", borderBottom: "1px solid var(--border)"
+                  }}>
+                    <Avatar
+                      url={r.avatar_url}
+                      size={54}
+                      ring
+                      onClick={() => { setMsgRequestsOpen(false); openUserProfile(r); }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <b
+                          style={{ fontSize: 15, cursor: "pointer" }}
+                          onClick={() => { setMsgRequestsOpen(false); openUserProfile(r); }}
+                        >
+                          {r.username || r.name || "user"}
+                        </b>
+                        <span style={{ fontSize: 11, color: "var(--muted-2)" }}>{meta.time}</span>
+                      </div>
+                      <div style={{
+                        fontSize: 13, color: "var(--muted)", margin: "3px 0 8px",
+                        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+                      }}>
+                        {meta.lastMsg || "Sent you a message"}
+                      </div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          className="start"
+                          style={{ padding: "6px 16px", fontSize: 13 }}
+                          onClick={() => acceptMessageRequest(r)}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          className="ig-edit-btn"
+                          style={{ padding: "6px 16px", fontSize: 13 }}
+                          onClick={() => deleteMessageRequest(r)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
         {shareSheetData && (
           <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2500, display: "flex", alignItems: "flex-end" }} onClick={() => setShareSheetData(null)}>
             <div style={{ background: "var(--surface)", color: "var(--text)", width: "100%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: "12px 16px 24px", maxHeight: "70vh", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
@@ -2924,7 +3113,7 @@ function App() {
         )}
 
         {/* OTHER USER PROFILE (Instagram Private Lock + Follow Request) */}
-        {page === "userprofile" && (
+         {page === "userprofile" && (
           <main className="hero" style={{ maxWidth: 935, textAlign: "left" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
               <button onClick={() => navigate("/home")} style={backBtnStyle}><ArrowLeft size={22} /></button>
@@ -2940,7 +3129,7 @@ function App() {
                     <h2 style={{ margin: "0 0 4px", fontSize: 19 }}>{viewProfile.display_name || viewProfile.name || "User"}</h2>
                     <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>@{viewProfile.username || "user"}</div>
                     <div style={{ display: "flex", gap: 20 }}>
-                      <div><b>{viewProfilePosts.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>posts</span></div>
+                      <div><b>{viewProfilePosts.length + viewProfileReels.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>posts</span></div>
                       <div><b>{viewProfileFollowers.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>followers</span></div>
                       <div><b>{viewProfileFollowing.length}</b> <span style={{ color: "var(--muted)", fontSize: 14 }}>following</span></div>
                     </div>
@@ -2957,13 +3146,10 @@ function App() {
                       viewProfileRequested ? (
                         <button className="ig-edit-btn" style={{ flex: 1 }} disabled>Requested</button>
                       ) : (
-                        <button className="start" style={{ flex: 1 }} onClick={async () => {
-                          await followUser(viewProfile.id);
-                          loadOtherProfile(viewProfile.id);
-                        }}>Follow</button>
+                        <button className="start" style={{ flex: 1 }} onClick={() => followUser(viewProfile.id)}>Follow</button>
                       )
                     ) : (
-                      <button className="ig-edit-btn" style={{ flex: 1 }} onClick={() => { unfollowUser(viewProfile.id); setViewProfileFollowers(viewProfileFollowers.filter((id) => id !== user.id)); }}>Following</button>
+                      <button className="ig-edit-btn" style={{ flex: 1 }} onClick={() => unfollowUser(viewProfile.id)}>Following</button>
                     )}
                     <button className="ig-edit-btn" style={{ flex: 1 }} onClick={() => openChat(viewProfile)}>Message</button>
                   </div>
@@ -2978,20 +3164,49 @@ function App() {
                     <p style={{ color: "var(--muted)", fontSize: 14 }}>Follow this account to see their photos, reels and stories.</p>
                   </div>
                 ) : (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
-                    {viewProfilePosts.map((p) => (
-                      <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", aspectRatio: "1/1", background: "var(--btn-gray)", overflow: "hidden" }}>
-                        {p.image_url && p.post_type === "video" ? (
-                          <video src={p.image_url} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                        ) : p.image_url ? (
-                          <img src={p.image_url} alt="post" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                        ) : (
-                          <div style={{ padding: 8, fontSize: 12 }}>{p.caption || "Post"}</div>
-                        )}
-                        {/* यहाँ public/दूसरे की profile में views नहीं दिखेंगे */}
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <div className="ig-tabs" style={{ marginBottom: 12 }}>
+                      <button className={viewProfileTab === "grid" ? "active" : ""} onClick={() => setViewProfileTab("grid")}><Grid3x3 size={22} /></button>
+                      <button className={viewProfileTab === "reels" ? "active" : ""} onClick={() => setViewProfileTab("reels")}><Clapperboard size={22} /></button>
+                    </div>
+
+                    {viewProfileTab === "grid" && (
+                      viewProfilePosts.length === 0 ? (
+                        <p style={{ textAlign: "center", color: "var(--muted)", padding: 20 }}>No posts yet.</p>
+                      ) : (
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
+                          {viewProfilePosts.map((p) => (
+                            <div key={p.id} onClick={() => openPostView(p.id)} style={{ cursor: "pointer", position: "relative", aspectRatio: "1/1", background: "var(--btn-gray)", overflow: "hidden" }}>
+                              {p.image_url && p.post_type === "video" ? (
+                                <video src={p.image_url} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                              ) : p.image_url ? (
+                                <img src={p.image_url} alt="post" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                              ) : (
+                                <div style={{ padding: 8, fontSize: 12 }}>{p.caption || "Post"}</div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    )}
+
+                    {viewProfileTab === "reels" && (
+                      viewProfileReels.length === 0 ? (
+                        <p style={{ textAlign: "center", color: "var(--muted)", padding: 20 }}>No reels yet.</p>
+                      ) : (
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
+                          {viewProfileReels.map((r) => (
+                            <div key={r.id} onClick={() => { go("reels"); }} style={{ cursor: "pointer", position: "relative", aspectRatio: "9/16", background: "#000", overflow: "hidden" }}>
+                              <video src={r.video_url} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                              <span style={{ position: "absolute", bottom: 6, left: 6, display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 8 }}>
+                                <Play size={10} fill="#fff" color="#fff" /> {formatViews(r.views || 0)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    )}
+                  </>
                 )}
               </div>
             )}
