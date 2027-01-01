@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.love_junction.twa",
+        "sha256_cert_fingerprints": ["A5:35:C1:BC:3B:44:3F:4F:74:D1:13:12:19:74:D1:CC:2C:0D:97:45:9C:B7:6C:8C:67:D6:45:CE:CC:88:9B:B2"]
+      }
+    }]
