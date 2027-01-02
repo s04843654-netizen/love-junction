@@ -165,7 +165,22 @@ function App() {
   }, [theme]);
 
   /* ================= Auth States (No OTP) ================= */
-  const [authScreen, setAuthScreen] = useState("landing"); // landing | password | signup | reset_password | forgot
+    const detectResetRoute = () => {
+    const p = window.location.pathname.toLowerCase();
+    const h = window.location.hash || "";
+    const s = window.location.search || "";
+    return (
+      p.includes("reset-password") ||
+      p.includes("reset_password") ||
+      h.includes("type=recovery") ||
+      s.includes("type=recovery")
+    );
+  };
+
+  const [isResetRoute, setIsResetRoute] = useState(detectResetRoute);
+  const [authScreen, setAuthScreen] = useState(detectResetRoute() ? "reset_password" : "landing"); // landing | password | signup | reset_password | forgot
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [resetSuccess, setResetSuccess] = useState(false);
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [fullName, setFullName] = useState("");
   const [usernameInput, setUsernameInput] = useState("");
@@ -474,6 +489,7 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION") return;
       if (event === "PASSWORD_RECOVERY") {
+        setIsResetRoute(true);
         setAuthScreen("reset_password");
         return;
       }
@@ -618,7 +634,7 @@ function App() {
     navigate("/home", { replace: true });
   };
 
-  const handleForgotPassword = async () => {
+   const handleForgotPassword = async () => {
     if (!email.trim()) return setMsg("Enter your email first.");
     setBusy(true); setMsg("");
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -627,21 +643,23 @@ function App() {
     setBusy(false);
     if (error) return setMsg(error.message);
     setResetEmailSent(true);
-    setOkMsg("Password reset link sent to your email. Check Inbox & Spam.");
+    setOkMsg("Password reset link sent. Check Inbox & Spam.");
   };
 
   const handleUpdatePassword = async () => {
-    if (newPassword.length < 6) return setMsg("New password must be at least 6 characters.");
+    if (newPassword.length < 6) return setMsg("Password must be at least 6 characters.");
+    if (newPassword !== confirmNewPassword) return setMsg("Passwords do not match.");
+
     setBusy(true); setMsg("");
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setBusy(false);
-    if (error) return setMsg(error.message);
-    setOkMsg("Password updated successfully!");
+    if (error) return setMsg("Reset failed: " + error.message);
+
     setNewPassword("");
-    const { data: sess } = await supabase.auth.getSession();
-    if (sess.session?.user) navigate("/home", { replace: true });
-    else setAuthScreen("landing");
-  };
+    setConfirmNewPassword("");
+    window.history.replaceState({}, "", "/reset-password");
+    setResetSuccess(true);
+  }; 
 
   const handleLogout = async () => {
     try { await supabase.auth.signOut(); } catch {}
